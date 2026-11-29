@@ -13,6 +13,8 @@ import { portOnStrike } from '../../game/news'
 import { ShipyardTab } from './ShipyardTab'
 import { CaptainInfo } from './CaptainInfo'
 import { CaptainsTab } from './CaptainsTab'
+import { shipArt } from '../art'
+import { PixelArt } from '../PixelArt'
 
 export interface PortActions {
   onChooseOffer: (shipId: string, offer: Contract) => void
@@ -87,6 +89,7 @@ export function PortPanel(props: Props) {
 
       {here.length > 0 && ship && t && (
         <div className="ship-in-port">
+          <PixelArt src={shipArt(ship.typeId)} className="box-art" alt={getShipType(ship.typeId).name} />
           {here.length > 1 ? (
             <label>
               Laiva

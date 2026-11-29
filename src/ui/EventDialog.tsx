@@ -4,6 +4,8 @@ import { eventOutlook, type Outcome } from '../game/events'
 import { fmtDay, fmtMoney, fmtNum } from '../game/format'
 import { getCargo } from '../game/market'
 import type { GameState } from '../game/types'
+import { eventArt } from './art'
+import { PixelArt } from './PixelArt'
 
 interface Props {
   state: GameState
@@ -36,6 +38,7 @@ export function EventDialog({ state, onChoose }: Props) {
   return (
     <div className="modal-back">
       <div className="modal" role="alertdialog" aria-modal="true">
+        <PixelArt src={eventArt(ev.kind)} className="modal-art" />
         <h2>{ev.title}</h2>
         <p>{ev.text}</p>
         {look && v && (

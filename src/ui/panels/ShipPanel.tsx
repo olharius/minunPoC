@@ -7,6 +7,8 @@ import type { GameState } from '../../game/types'
 import { activeHold, holdText, voyageProgress } from '../../game/voyage'
 import { shipDailyCost } from '../../game/captains'
 import { CaptainInfo } from './CaptainInfo'
+import { shipArt } from '../art'
+import { PixelArt } from '../PixelArt'
 
 interface Props {
   state: GameState
@@ -35,6 +37,7 @@ export function ShipPanel({ state, shipId, time, onClose, onSelectPort, onOrders
           ×
         </button>
       </div>
+      <PixelArt src={shipArt(ship.typeId)} className="panel-art" alt={t.name} />
       <div className="muted">{t.name}</div>
       <p className="hint">{t.description}</p>
       <CaptainInfo ship={ship} />

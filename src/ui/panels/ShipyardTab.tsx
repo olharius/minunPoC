@@ -4,6 +4,8 @@ import { creditAvailable } from '../../game/bank'
 import { sellsNewShips, usedListings } from '../../game/fleet'
 import { fmtMoney, fmtNum } from '../../game/format'
 import type { GameState } from '../../game/types'
+import { shipArt } from '../art'
+import { PixelArt } from '../PixelArt'
 
 const CLASS_LABEL: Record<string, string> = {
   general: 'Yleisrahti ja kontit',
@@ -41,6 +43,7 @@ export function ShipyardTab({ state, portId, onBuyNew, onBuyUsed }: Props) {
             const t = getShipType(l.typeId)
             return (
               <li key={l.id} className="offer">
+                <PixelArt src={shipArt(l.typeId)} className="offer-art" alt={t.name} />
                 <div className="offer-top">
                   <span>{l.name}</span>
                   <span className="offer-pay">{fmtMoney(l.price)}</span>
@@ -64,6 +67,7 @@ export function ShipyardTab({ state, portId, onBuyNew, onBuyUsed }: Props) {
         <ul className="offers">
           {availableShipTypes(state.day).map((t) => (
             <li key={t.id} className="offer">
+              <PixelArt src={shipArt(t.id)} className="offer-art" alt={t.name} />
               <div className="offer-top">
                 <span>{t.name}</span>
                 <span className="offer-pay">{fmtMoney(t.price)}</span>

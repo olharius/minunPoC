@@ -320,3 +320,13 @@ label.check { display: flex; flex-direction: row; align-items: center; font-weig
 .captain { margin: 6px 0; font-size: 0.9rem; }
 .badge.auto { background: #2f6f4e; color: #fff; }
 label.check input { width: auto; margin: 0; }
+
+/* ---------- pixel art ---------- */
+.pixel-art { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; image-rendering: pixelated; background: var(--ocean-deep); }
+.offer-art { width: calc(100% + 20px); margin: -8px -10px 8px; border-radius: 9px 9px 0 0; }
+.modal-art { width: calc(100% + 40px); margin: -18px -20px 14px; border-radius: 0; }
+.panel-art { border-radius: 8px; margin: 8px 0 6px; }
+.ship-card.with-art { display: flex; gap: 10px; align-items: flex-start; }
+.ship-card-body { flex: 1; min-width: 0; }
+.thumb-art { width: 96px; flex: none; border-radius: 6px; }
+.box-art { width: calc(100% + 24px); margin: -10px -12px 2px; border-radius: 9px 9px 0 0; }
