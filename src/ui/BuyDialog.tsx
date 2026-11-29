@@ -5,6 +5,8 @@ import { creditAvailable } from '../game/bank'
 import { fmtMoney, fmtNum } from '../game/format'
 import { fleetNameKeys, isNameTaken, suggestName } from '../game/names'
 import type { GameState } from '../game/types'
+import { shipArt } from './art'
+import { PixelArt } from './PixelArt'
 
 const NAME_IDEAS = ['Aallotar', 'Merituuli', 'Pohjantähti', 'Ahti', 'Vellamo', 'Kotka', 'Ulappa', 'Myrskylintu', 'Revontuli', 'Saaristo', 'Laine', 'Tursas']
 
@@ -30,6 +32,7 @@ export function BuyDialog({ state, portId, typeId, price, condition, suggestedNa
   return (
     <div className="modal-back" onClick={onCancel}>
       <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+        <PixelArt src={shipArt(typeId)} className="modal-art" alt={t.name} />
         <h2>{condition < 100 ? 'Osta käytetty laiva' : 'Tilaa uusi laiva'}</h2>
         <p className="muted">
           {t.name} · {getPort(portId).name}

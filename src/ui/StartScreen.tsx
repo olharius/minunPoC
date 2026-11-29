@@ -5,6 +5,12 @@ import { newGame, STARTING_MONEY } from '../game/newGame'
 import { readSaveFile, type SaveFile } from '../game/save'
 import type { GameState } from '../game/types'
 import { GAME_TITLE } from './title'
+import { TITLE_ART } from './art'
+import type { CSSProperties } from 'react'
+
+// Absolute URLs: a relative url() in a CSS variable would resolve against the stylesheet, not the page.
+const abs = (u: string) => `url("${new URL(u, document.baseURI).href}")`
+const BG = { '--title-wide': abs(TITLE_ART.wide), '--title-tall': abs(TITLE_ART.tall) } as CSSProperties
 
 interface Props {
   autosave: SaveFile | null
@@ -22,7 +28,7 @@ export function StartScreen({ autosave, onStart }: Props) {
   const sortedPorts = PORTS.filter((p) => !p.openFrom).sort((a, b) => a.name.localeCompare(b.name, 'fi'))
 
   return (
-    <div className="start">
+    <div className="start" style={BG}>
       <div className="start-card">
         <h1>{GAME_TITLE}</h1>
         <p className="tagline">Rakenna varustamo yhdestä rannikkorahtilaivasta maailmanlaajuiseksi laivastoksi.</p>

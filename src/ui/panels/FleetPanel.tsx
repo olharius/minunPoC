@@ -4,6 +4,8 @@ import { fmtDay, fmtNum } from '../../game/format'
 import { getCargo } from '../../game/market'
 import type { GameState, OwnedShip } from '../../game/types'
 import { activeHold, holdText } from '../../game/voyage'
+import { shipArt } from '../art'
+import { PixelArt } from '../PixelArt'
 
 interface Props {
   state: GameState
@@ -37,7 +39,9 @@ export function FleetPanel({ state, onSelectShip }: Props) {
           const st = statusOf(state, s)
           return (
             <li key={s.id}>
-              <button className="ship-card" onClick={() => onSelectShip(s.id)}>
+              <button className={`ship-card${shipArt(s.typeId) ? ' with-art' : ''}`} onClick={() => onSelectShip(s.id)}>
+                <PixelArt src={shipArt(s.typeId)} className="thumb-art" />
+                <div className="ship-card-body">
                 <div className="offer-top">
                   <span className="ship-name">
                     {s.orders && <span className="badge auto">Auto</span>}
@@ -49,6 +53,7 @@ export function FleetPanel({ state, onSelectShip }: Props) {
                   {t.name} · {fmtNum(t.capacity)} t{s.captain && ` · kapteeni ${s.captain.name} (taso ${s.captain.level})`}
                 </div>
                 <div className={`status ${st.cls}`}>{st.text}</div>
+                </div>
               </button>
             </li>
           )
