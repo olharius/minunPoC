@@ -1,5 +1,5 @@
 import { geoGraticule10, geoNaturalEarth1, geoPath } from 'd3-geo'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { feature } from 'topojson-client'
 import type { GeometryCollection, Topology } from 'topojson-specification'
 import landTopo from 'world-atlas/land-110m.json'
@@ -73,6 +73,9 @@ export function WorldMap({ ships, time, homePortId, selectedPortId, selectedShip
   const [size, setSize] = useState({ w: 1000, h: 520 })
   const aspect = size.h / size.w
   const [view, setView] = useState<View | null>(null)
+  const pendingPan = useRef<View | null>(null)
+  const panFrame = useRef(0)
+  useEffect(() => () => cancelAnimationFrame(panFrame.current), [])
 
   useEffect(() => {
     const el = wrapRef.current!
@@ -173,7 +176,14 @@ export function WorldMap({ ships, time, homePortId, selectedPortId, selectedShip
             d.moved = true
             ;(e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId)
           }
-          setView(clampView({ w: v.w, x: d.vx - dx / k, y: d.vy - dy / k }))
+          // At most one map update per screen frame, however often the mouse reports.
+          pendingPan.current = clampView({ w: v.w, x: d.vx - dx / k, y: d.vy - dy / k })
+          if (!panFrame.current)
+            panFrame.current = requestAnimationFrame(() => {
+              panFrame.current = 0
+              if (pendingPan.current) setView(pendingPan.current)
+              pendingPan.current = null
+            })
         }}
         onPointerUp={(e) => {
           const d = drag.current
@@ -181,30 +191,7 @@ export function WorldMap({ ships, time, homePortId, selectedPortId, selectedShip
           if (d && !d.moved && e.target === e.currentTarget) onSelectPort(null)
         }}
       >
-        <defs>
-          <radialGradient id="ocean" cx="50%" cy="45%" r="70%">
-            <stop offset="0%" stopColor="var(--ocean-light)" />
-            <stop offset="100%" stopColor="var(--ocean-deep)" />
-          </radialGradient>
-          <linearGradient id="land" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--land-light)" />
-            <stop offset="100%" stopColor="var(--land-dark)" />
-          </linearGradient>
-          <filter id="coast" x="-5%" y="-5%" width="110%" height="110%">
-            <feMorphology operator="dilate" radius="1.6" in="SourceAlpha" result="grown" />
-            <feGaussianBlur in="grown" stdDeviation="1.8" result="glow" />
-            <feFlood floodColor="var(--shallow)" />
-            <feComposite in2="glow" operator="in" result="shallow" />
-            <feMerge>
-              <feMergeNode in="shallow" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-        <path d={SPHERE_PATH} fill="url(#ocean)" pointerEvents="none" />
-        <path d={GRATICULE_PATH} className="graticule" pointerEvents="none" />
-        <path d={LAND_PATH} fill="url(#land)" className="land" filter="url(#coast)" pointerEvents="none" />
-        <path d={SPHERE_PATH} className="sphere-edge" pointerEvents="none" />
+        <BaseMap />
 
         {atSea.map(({ ship, route, t }) => (
           <path
@@ -302,6 +289,65 @@ export function WorldMap({ ships, time, homePortId, selectedPortId, selectedShip
     </div>
   )
 }
+
+/** Pixels per map unit in the coast glow picture. Blurry when zoomed in, which suits a soft glow. */
+const GLOW_SCALE = 2
+let glowUrl: string | null = null
+
+/** Draws the shallow-water glow around all coasts once and returns it as an image URL. */
+async function makeGlow(): Promise<string | null> {
+  if (glowUrl) return glowUrl
+  const canvas = document.createElement('canvas')
+  canvas.width = W * GLOW_SCALE
+  canvas.height = H * GLOW_SCALE
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  const color = getComputedStyle(document.documentElement).getPropertyValue('--shallow').trim() || '#5fa8c9'
+  const land = new Path2D(LAND_PATH)
+  ctx.scale(GLOW_SCALE, GLOW_SCALE)
+  ctx.strokeStyle = ctx.fillStyle = ctx.shadowColor = color
+  ctx.lineJoin = 'round'
+  ctx.lineWidth = 3.6
+  ctx.shadowBlur = 4 * GLOW_SCALE
+  ctx.stroke(land)
+  ctx.fill(land)
+  const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok))
+  if (!blob) return null
+  glowUrl = URL.createObjectURL(blob)
+  return glowUrl
+}
+
+/**
+ * Ocean, grid lines and land. Drawn once and never re-rendered: it does not
+ * depend on time, ships or zoom. The light "shallow water" edge along the coast
+ * is a picture made once at start instead of an SVG blur filter, which the
+ * browser had to recompute for the whole world on every frame of panning.
+ */
+const BaseMap = memo(function BaseMap() {
+  const [glow, setGlow] = useState(glowUrl)
+  useEffect(() => {
+    if (!glow) makeGlow().then(setGlow, () => {})
+  }, [glow])
+  return (
+    <g pointerEvents="none">
+      <defs>
+        <radialGradient id="ocean" cx="50%" cy="45%" r="70%">
+          <stop offset="0%" stopColor="var(--ocean-light)" />
+          <stop offset="100%" stopColor="var(--ocean-deep)" />
+        </radialGradient>
+        <linearGradient id="land" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="var(--land-light)" />
+          <stop offset="100%" stopColor="var(--land-dark)" />
+        </linearGradient>
+      </defs>
+      <path d={SPHERE_PATH} fill="url(#ocean)" />
+      <path d={GRATICULE_PATH} className="graticule" />
+      {glow && <image href={glow} x={0} y={0} width={W} height={H} preserveAspectRatio="none" />}
+      <path d={LAND_PATH} fill="url(#land)" className="land" />
+      <path d={SPHERE_PATH} className="sphere-edge" />
+    </g>
+  )
+})
 
 function ShipMarker({ x, scale, count }: { x: number; scale: number; count: number }) {
   return (
