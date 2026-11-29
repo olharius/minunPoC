@@ -20,6 +20,9 @@ const EVENTS = new Set(['storm', 'engine', 'pirates', 'rescue', 'ice', 'medical'
 
 const url = (folder: string, id: string) => `${import.meta.env.BASE_URL}art/${folder}/${id}.png`
 
+/** Start-screen backgrounds, wide (480×270) and tall (270×480). */
+export const TITLE_ART = { wide: url('title', 'title-wide'), tall: url('title', 'title-tall') }
+
 export function shipArt(typeId: string): string | null {
   return SHIPS.has(typeId) ? url('ships', typeId) : null
 }
