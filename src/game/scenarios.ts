@@ -36,18 +36,18 @@ export const SCENARIOS: Scenario[] = [
     id: 'debt',
     title: 'Velkainen varustamo',
     text: 'Perit suvun varustamon: neljä vanhaa laivaa ja iso pankkilaina.',
-    goal: 'Maksa koko laina ja kasvata yhtiön arvo 30 miljoonaan dollariin vuoden 1994 loppuun mennessä.',
+    goal: 'Maksa koko laina ja kasvata yhtiön arvo 60 miljoonaan dollariin vuoden 1994 loppuun mennessä.',
     endDay: dayOfDate(1995),
     setup: (s) => {
       s.money = 800_000
-      s.loan = 12 * M
+      s.loan = 14 * M
       s.ships[0].builtDay = old(14)
       s.ships[0].condition = 70
       for (const [typeId, name, age, condition] of [['mpp', 'Vanha Rouva', 13, 68], ['handysize', 'Perintö', 12, 72], ['feeder', 'Kunniamerkki', 9, 75]] as const) {
         addShip(s, getShipType(typeId), name, s.homePortId, condition, old(age))
       }
     },
-    won: (s) => s.loan === 0 && netWorth(s) >= 30 * M,
+    won: (s) => s.loan === 0 && netWorth(s) >= 60 * M,
   },
   {
     id: 'race',
@@ -61,9 +61,9 @@ export const SCENARIOS: Scenario[] = [
     id: 'partner',
     title: 'Luotettu kumppani',
     text: 'Pitkät asiakassuhteet ratkaisevat.',
-    goal: 'Vie loppuun kahdeksan linjasopimusta vuoden 1996 loppuun mennessä.',
+    goal: 'Vie loppuun 12 linjasopimusta vuoden 1996 loppuun mennessä.',
     endDay: dayOfDate(1997),
-    won: (s) => s.stats.linesDone >= 8,
+    won: (s) => s.stats.linesDone >= 12,
   },
   {
     id: 'top',

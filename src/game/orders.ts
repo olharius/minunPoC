@@ -6,7 +6,7 @@ import { fuelForVoyage, voyageEstimate } from './economy'
 import { captainMods } from './captains'
 import { canRepairAt, repairQuote, startRepair } from './fleet'
 import { portOpen } from './timeline'
-import { lineLoads } from './lines'
+import { lineLoads, periodEnd } from './lines'
 import { offerFits, portOffers } from './market'
 import { typeOf } from './upgrades'
 import { depart } from './sim'
@@ -22,6 +22,9 @@ export const BROKER_FEE = 0.05
 
 /** Worn below this, a ship with auto-repair goes to dry dock. */
 export const AUTO_REPAIR_BELOW = 60
+
+/** Days into the next period of its line that a ship on a side job may come back. */
+const SIDE_JOB_SLACK = 5
 
 export function inArea(o: Pick<ShipOrders, 'regions'>, portId: string): boolean {
   return o.regions.length === 0 || o.regions.includes(getPort(portId).region)
@@ -49,19 +52,20 @@ export interface OrderChoice {
 
 /**
  * The job the broker finds for an automated ship: on time, inside the area and
- * profitable. Except at the easy level the best ones are left for the player.
+ * profitable. `accept` can narrow the choice by destination and days at sea.
+ * Except at the easy level the best ones are left for the player.
  */
-export function brokerOffer(s: GameState, ship: OwnedShip, orders: ShipOrders, to?: string): OrderChoice | null {
+export function brokerOffer(s: GameState, ship: OwnedShip, orders: ShipOrders, accept?: (to: string, days: number) => boolean): OrderChoice | null {
   if (!ship.portId) return null
   const t = typeOf(ship)
   const { autopilotRank, autopilotExpress } = rules(s)
   const found: OrderChoice[] = []
   for (const o of portOffers(s, ship.portId)) {
-    if ((o.express && !autopilotExpress) || offerFits(ship, t, o) || !inArea(orders, o.to) || (to && o.to !== to)) continue
+    if ((o.express && !autopilotExpress) || offerFits(ship, t, o) || !inArea(orders, o.to)) continue
     if (fuelForVoyage(routeFor(o.from, o.to, t).nm, t, ship.condition, orders.pace, captainMods(ship)) > t.fuelCapacity) continue
     const e = voyageEstimate(s, ship.id, o.to, o, orders.pace)
     const profit = e.profit - Math.round(o.pay * BROKER_FEE)
-    if (e.late > 0 || profit <= 0) continue
+    if (e.late > 0 || profit <= 0 || (accept && !accept(o.to, e.plan.arriveInDays))) continue
     found.push({ contract: o, profit, perDay: profit / e.plan.arriveInDays })
   }
   found.sort((a, b) => b.perDay - a.perDay)
@@ -109,11 +113,15 @@ function nextJob(s: GameState, ship: OwnedShip, orders: ShipOrders): GameState {
   if (line) {
     if (portId === line.from) {
       const load = lineLoads(s, portId, typeOf(ship)).find((c) => c.lineId === line.id && !offerFits(ship, typeOf(ship), c))
-      // Everything is loaded for this period: wait for the next one.
-      return load ? depart(s, ship.id, load.to, load, orders.pace) : s
+      if (load) return depart(s, ship.id, load.to, load, orders.pace)
+      // Everything is loaded for this period: do a job on the side if the ship
+      // makes it back for the next one, or else wait.
+      const daysLeft = periodEnd(line) - s.day + SIDE_JOB_SLACK
+      const side = brokerOffer(s, ship, { ...orders, regions: [] }, (_, days) => 2 * days <= daysLeft)
+      return side ? depart(s, ship.id, side.contract.to, side.contract, orders.pace) : s
     }
     // On the way back, take a job if there is one to the loading port.
-    const back = brokerOffer(s, ship, { ...orders, regions: [] }, line.from)
+    const back = brokerOffer(s, ship, { ...orders, regions: [] }, (to) => to === line.from)
     return depart(s, ship.id, line.from, back?.contract ?? null, orders.pace)
   }
   if (orders.lineId) {

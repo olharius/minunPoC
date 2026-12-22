@@ -56,7 +56,7 @@ export function OrdersDialog({ state, shipIds, onSave, onCancel }: Props) {
           </label>
         )}
         {lineId ? (
-          <p className="hint">Laiva hakee linjan lastia, kunnes kuukauden määrä on täynnä, ja odottaa sitten seuraavaa jaksoa. Sopimuksen lastista ei mene meklarin palkkiota.</p>
+          <p className="hint">Laiva hakee linjan lastia, kunnes kuukauden määrä on täynnä. Sen jälkeen se ajaa vapaita rahteja, jos se ehtii takaisin seuraavaan jaksoon. Sopimuksen lastista ei mene meklarin palkkiota.</p>
         ) : (
           <>
         <h3>Toiminta-alue</h3>

@@ -17,13 +17,19 @@ import type { Contract, GameState, LineContract, LineOffer } from './types'
 // a year or a year. The pay is agreed at the start and does not react to the
 // market, but a period that falls short costs a penalty and reputation.
 
-/** Tonnes per period by cargo class. */
-const VOLUME: Record<CargoClass, [number, number]> = {
-  general: [4_000, 14_000],
-  container: [10_000, 40_000],
-  bulk: [20_000, 65_000],
-  liquid: [25_000, 95_000],
+/**
+ * A contract keeps one typical ship of its class busy, or two when it is big:
+ * the amount depends on how many round trips fit in a period.
+ */
+const TYPICAL: Record<CargoClass, { capacity: number; knots: number }> = {
+  general: { capacity: 12_000, knots: 14 },
+  container: { capacity: 14_000, knots: 17 },
+  bulk: { capacity: 28_000, knots: 13 },
+  liquid: { capacity: 35_000, knots: 13 },
 }
+const SMALL = { capacity: 6_000, knots: 12 }
+/** Port time per round trip. */
+const TURNAROUND_DAYS = 3
 const OFFERS_PER_MONTH = 6
 /** The first offers of each month suit a small company. */
 const SMALL_OFFERS = 2
@@ -39,7 +45,9 @@ export const PERFECT_BONUS = 0.05
 export const MAX_MISSED = 3
 const RENEWAL_DAYS = 30
 const P_EXTRA = 0.25
-const EXTRA_RATE = 1.5
+/** Pay against a single trip at the market's base rate: the ship mostly returns empty. */
+const LINE_RATE: [number, number] = [1.3, 1.5]
+const EXTRA_RATE = 1.3
 
 const CUSTOMERS = ['Lindholm & Pojat', 'Vantaan Tukku', 'Meridian Trading', 'Castello Fratelli', 'Orion Kauppahuone', 'Banyan Export', 'Harlow Mills', 'Tundra Paperi',
   'Sakura Imports', 'Oasis Energy', 'Pampa Agro', 'Granit Teollisuus', 'Kestrel Foods', 'Delta Kemia', 'Monsoon Goods', 'Aurora Metalli']
@@ -55,13 +63,16 @@ function monthOffers(state: Pick<GameState, 'seed' | 'day' | 'difficulty'>): Lin
     const small = i < SMALL_OFFERS
     const from = r.pick(ports, (p) => p.size)
     const cargo = r.pick(small ? CARGO_TYPES.filter((c) => c.cargoClass === 'general') : CARGO_TYPES, (c) => cargoWeight(from.id, c))
-    const near = ports.filter((p) => p.id !== from.id && (!small || getRoute(from.id, p.id).nm < 4000))
+    const near = ports.filter((p) => p.id !== from.id && (!small || getRoute(from.id, p.id).nm < 3500))
     const to = r.pick(near.length ? near : ports.filter((p) => p.id !== from.id), (p) => destWeight(p, cargo.id))
     const size = r.next()
-    const [lo, hi] = small ? [2_500, 6_000] : VOLUME[cargo.cargoClass]
-    const tonnes = Math.round((lo + (hi - lo) * size) / 500) * 500
-    const factor = r.range(1.05, 1.25) * eraPayFactor(day, cargo.id, from.id) * rules(state).pay
-    const pay = freightPay(cargo, tonnes, getRoute(from.id, to.id).nm, factor)
+    const nm = getRoute(from.id, to.id).nm
+    const ship = small ? SMALL : TYPICAL[cargo.cargoClass]
+    const trips = MONTH / ((2 * nm) / (ship.knots * 24) + TURNAROUND_DAYS)
+    const loads = Math.max(1, Math.floor(trips * r.range(0.6, 0.95))) * (!small && size > 0.6 ? 2 : 1)
+    const tonnes = Math.round((ship.capacity * loads * r.range(0.85, 1)) / 500) * 500
+    const factor = r.range(...LINE_RATE) * eraPayFactor(day, cargo.id, from.id) * rules(state).pay
+    const pay = freightPay(cargo, tonnes, nm, factor)
     out.push({
       id: `line-${month}-${i}`,
       customer: r.pick(CUSTOMERS),
@@ -205,7 +216,7 @@ function offerExtra(s: GameState, l: LineContract) {
   if (r.next() >= P_EXTRA) return
   const tonnes = Math.round((l.tonnes * r.range(0.3, 0.6)) / 100) * 100
   l.extra = { tonnes, payPerTonne: Math.round(l.payPerTonne * EXTRA_RATE * 100) / 100, untilDay: s.day + MONTH }
-  log(s, { kind: 'event', text: `${l.customer} pyytää kiireellistä lisäerää: ${fmtNum(tonnes)} t satamasta ${getPort(l.from).name} kuukauden sisällä. Rahti on 50 % parempi.` })
+  log(s, { kind: 'event', text: `${l.customer} pyytää kiireellistä lisäerää: ${fmtNum(tonnes)} t satamasta ${getPort(l.from).name} kuukauden sisällä. Rahti on 30 % parempi.` })
 }
 
 function finishLine(s: GameState, l: LineContract) {
