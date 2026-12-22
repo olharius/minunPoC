@@ -29,6 +29,9 @@ import { GoalsPanel } from './panels/GoalsPanel'
 import { OrdersDialog } from './OrdersDialog'
 import { setOrders } from '../game/orders'
 import { dismissCaptain, hireCaptain } from '../game/captains'
+import { VERSION } from '../data/releases'
+import { ReleaseDialog } from './ReleaseDialog'
+import { releaseSeen, markReleaseSeen } from '../game/save'
 import { WorldMap } from './WorldMap'
 
 interface Props {
@@ -41,7 +44,7 @@ interface Props {
 
 type Selection = { kind: 'port'; id: string; shipId?: string } | { kind: 'ship'; id: string } | null
 type Pending = { shipId: string; to: string; contract: Contract | null } | null
-type Purchase = { portId: string; typeId: string; price: number; condition: number; listingId?: string; name?: string } | null
+type Purchase = { portId: string; typeId: string; price: number; condition: number; builtDay?: number; listingId?: string; name?: string } | null
 type RootTab = 'fleet' | 'goals' | 'finance' | 'log'
 
 export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
@@ -60,6 +63,8 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
   const [awards, setAwards] = useState<string[]>([])
   const [yearShown, setYearShown] = useState<number | null>(null)
   const [ordersFor, setOrdersFor] = useState<string | null>(null)
+  // Shown once after an update to a player who already had a game going.
+  const [releaseShown, setReleaseShown] = useState(() => state.day > 0 && !releaseSeen(VERSION))
   const fileRef = useRef<HTMLInputElement>(null)
   const noticeTimer = useRef(0)
 
@@ -94,7 +99,7 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
     }
   }
   const clock = useClock(
-    running && !pending && !purchase && !ordersFor && !state.bankrupt && !state.pendingEvent && dockQueue.length === 0 && idleQueue.length === 0 && awards.length === 0 && yearShown === null,
+    running && !releaseShown && !pending && !purchase && !ordersFor && !state.bankrupt && !state.pendingEvent && dockQueue.length === 0 && idleQueue.length === 0 && awards.length === 0 && yearShown === null,
     speed,
     step,
   )
@@ -177,6 +182,7 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
               <button onClick={() => onChange({ ...state, settings: { ...state.settings, autoEvents: !state.settings.autoEvents } })}>
                 {state.settings.autoEvents ? '☑' : '☐'} Kapteenit päättävät merellä itse (varovaisesti)
               </button>
+              <button onClick={() => setReleaseShown(true)}>Mitä uutta (versio {VERSION})</button>
               <button onClick={onQuit}>Päävalikkoon</button>
             </div>
           )}
@@ -224,12 +230,12 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
               onRepair={(shipId) => act(() => startRepair(state, shipId))}
               onSell={(shipId) => {
                 const ship = state.ships.find((x) => x.id === shipId)!
-                if (window.confirm(`Myydäänkö ${ship.name} hintaan ${fmtMoney(shipValue(ship))}?`)) act(() => sellShip(state, shipId))
+                if (window.confirm(`Myydäänkö ${ship.name} hintaan ${fmtMoney(shipValue(ship, state.day))}?`)) act(() => sellShip(state, shipId))
               }}
               onBuyNew={(portId, typeId) => setPurchase({ portId, typeId, price: getShipType(typeId).price, condition: 100 })}
               onBuyUsed={(listingId) => {
                 const l = usedListings(state, selection.id).find((x) => x.id === listingId)
-                if (l) setPurchase({ portId: l.portId, typeId: l.typeId, price: l.price, condition: l.condition, listingId: l.id, name: l.name })
+                if (l) setPurchase({ portId: l.portId, typeId: l.typeId, price: l.price, condition: l.condition, builtDay: l.builtDay, listingId: l.id, name: l.name })
               }}
               onPreview={(to, shipId) => setPreviewTo(to ? { to, shipId } : null)}
               onHire={(shipId, captainId) => act(() => hireCaptain(state, shipId, captainId))}
@@ -295,6 +301,15 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
         </aside>
       </main>
 
+      {releaseShown && (
+        <ReleaseDialog
+          onClose={() => {
+            markReleaseSeen(VERSION)
+            setReleaseShown(false)
+          }}
+        />
+      )}
+
       {pending && (
         <VoyageDialog
           state={state}
@@ -320,6 +335,7 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
           typeId={purchase.typeId}
           price={purchase.price}
           condition={purchase.condition}
+          builtDay={purchase.builtDay}
           suggestedName={purchase.name}
           onCancel={() => setPurchase(null)}
           onConfirm={(name, loan) => {

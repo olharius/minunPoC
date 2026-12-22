@@ -1,7 +1,9 @@
-import { creditAvailable, creditLimit, LOAN_RATE, monthlyInterest } from '../../game/bank'
+import { creditAvailable, creditLimit, loanRate, monthlyInterest } from '../../game/bank'
 import { fleetValue } from '../../game/fleet'
 import { fmtCost, fmtMoney } from '../../game/format'
 import type { GameState } from '../../game/types'
+import { saturatedMarkets } from '../../game/saturation'
+import { CLASS_LABEL } from '../labels'
 import { ledgerCosts } from '../../game/yearReview'
 
 interface Props {
@@ -18,6 +20,7 @@ export function FinancePanel({ state, onBorrow, onRepay, onShowYear }: Props) {
   const costs = ledgerCosts(l)
   const fleet = fleetValue(state)
   const avail = creditAvailable(state)
+  const markets = saturatedMarkets(state).slice(0, 8)
   const short = (n: number) => (n >= 1e6 ? `${n / 1e6} M` : `${n / 1000} k`)
 
   return (
@@ -42,7 +45,7 @@ export function FinancePanel({ state, onBorrow, onRepay, onShowYear }: Props) {
         <dd>{fmtMoney(avail)}</dd>
         <dt>Korko</dt>
         <dd>
-          {Math.round(LOAN_RATE * 100)} % / v ({fmtMoney(monthlyInterest(state))} / kk)
+          {Math.round(loanRate(state) * 100)} % / v ({fmtMoney(monthlyInterest(state))} / kk)
         </dd>
       </dl>
       <p className="hint">Luottoraja on 60 % laivaston arvosta + 500 000 $. Jos kassa on kuun lopussa miinuksella, pankki kattaa vajeen lainalla. Jos lainavara ei riitä, varustamo menee konkurssiin.</p>
@@ -66,6 +69,25 @@ export function FinancePanel({ state, onBorrow, onRepay, onShowYear }: Props) {
           Maksa kaikki
         </button>
       </div>
+
+      <h3>Markkinatilanne</h3>
+      {markets.length === 0 ? (
+        <p className="hint">Oma laivastosi ei paina rahtien hintoja millään alueella.</p>
+      ) : (
+        <>
+          <dl className="facts money">
+            {markets.map((m) => (
+              <div key={`${m.region}-${m.cargoClass}`} style={{ display: 'contents' }}>
+                <dt>
+                  {m.region}: {CLASS_LABEL[m.cargoClass].toLowerCase()}
+                </dt>
+                <dd className="neg nowrap">−{m.drop} %</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="hint">Olet hakenut näiltä alueilta paljon lastia, joten hinnat ovat laskeneet. Ne palautuvat vähitellen, kun haet lastia muualta.</p>
+        </>
+      )}
 
       <h3>Tuloslaskelma (koko peli)</h3>
       <dl className="facts money">

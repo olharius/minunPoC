@@ -9,6 +9,7 @@ import { canRepairAt, repairQuote, sellsNewShips, shipValue, usedListings } from
 import { fmtDay, fmtMoney, fmtNum } from '../../game/format'
 import { getCargo, nextMarketDay, offerFits, portOffers } from '../../game/market'
 import type { Contract, GameState } from '../../game/types'
+import { priceDrop } from '../../game/saturation'
 import { portOnStrike } from '../../game/news'
 import { ShipyardTab } from './ShipyardTab'
 import { CaptainInfo } from './CaptainInfo'
@@ -112,7 +113,7 @@ export function PortPanel(props: Props) {
               Polttoaine {fmtNum(ship.fuel)}/{fmtNum(t.fuelCapacity)} t
             </span>
             <span className={ship.condition < 50 ? 'neg' : ''}>Kunto {Math.round(ship.condition)} %</span>
-            <span>Arvo {fmtMoney(shipValue(ship))}</span>
+            <span>Arvo {fmtMoney(shipValue(ship, state.day))}</span>
           </div>
           <CaptainInfo ship={ship} />
           {ship.orders && (
@@ -128,13 +129,13 @@ export function PortPanel(props: Props) {
               <button className="small" disabled={ship.fuel >= t.fuelCapacity} onClick={() => props.onRefuel(ship.id)}>
                 Tankkaa ({fmtMoney(Math.round((t.fuelCapacity - ship.fuel) * price))})
               </button>
-              {canRepairAt(portId) && ship.condition < 100 && (
+              {canRepairAt(portId) && repairQuote(ship, state.day).points > 0 && (
                 <button className="small" onClick={() => props.onRepair(ship.id)}>
-                  Korjaa ({repairQuote(ship).days} pv, {fmtMoney(repairQuote(ship).cost)})
+                  Korjaa ({repairQuote(ship, state.day).days} pv, {fmtMoney(repairQuote(ship, state.day).cost)})
                 </button>
               )}
               <button className="small" disabled={state.ships.length < 2} onClick={() => props.onSell(ship.id)} title={state.ships.length < 2 ? 'Viimeistä laivaa ei voi myydä' : ''}>
-                Myy ({fmtMoney(shipValue(ship))})
+                Myy ({fmtMoney(shipValue(ship, state.day))})
               </button>
               <button className="small" onClick={() => props.onOrders(ship.id)}>
                 🤖 Automaattiohjaus…
@@ -180,6 +181,7 @@ function FreightTab({ state, portId, ship, onChooseOffer, onChooseEmpty, onPrevi
         {offers.map(({ o, why }) => {
           const cargo = getCargo(o.cargoId)
           const nm = routeFor(portId, o.to, t).nm
+          const drop = priceDrop(state, getPort(portId).region, cargo.cargoClass)
           return (
             <li key={o.id} className={`offer${o.express ? ' express' : ''}${why ? ' no-fit' : ''}`} onMouseEnter={() => onPreview(o.to, ship?.id)} onMouseLeave={() => onPreview(null)}>
               <div className="offer-top">
@@ -192,6 +194,7 @@ function FreightTab({ state, portId, ship, onChooseOffer, onChooseEmpty, onPrevi
               <div className="offer-mid">
                 → <strong>{getPort(o.to).name}</strong> · {fmtNum(nm)} mpk · perillä viimeistään {dateOf(o.deadlineDay)}
               </div>
+              {drop >= 5 && <div className="offer-mid neg">Hinta −{drop} %, koska olet hakenut alueelta paljon tällaista lastia</div>}
               <div className="offer-mid">Sopimussakko {fmtMoney(penaltyPerDay(o))} / myöhästetty päivä</div>
               {ship && (
                 <div className="offer-actions">

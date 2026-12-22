@@ -1,18 +1,13 @@
 import { getShipType, type ShipType } from '../../data/shipTypes'
 import { availableShipTypes, openPorts } from '../../game/timeline'
+import { ageCostFactor, builtYear, shipAge } from '../../game/aging'
 import { creditAvailable } from '../../game/bank'
 import { sellsNewShips, usedListings } from '../../game/fleet'
 import { fmtMoney, fmtNum } from '../../game/format'
 import type { GameState } from '../../game/types'
+import { CLASS_LABEL } from '../labels'
 import { shipArt } from '../art'
 import { PixelArt } from '../PixelArt'
-
-const CLASS_LABEL: Record<string, string> = {
-  general: 'Yleisrahti ja kontit',
-  container: 'Kontit',
-  bulk: 'Irtolasti',
-  liquid: 'Nestemäinen lasti',
-}
 
 interface Props {
   state: GameState
@@ -48,7 +43,7 @@ export function ShipyardTab({ state, portId, onBuyNew, onBuyUsed }: Props) {
                   <span>{l.name}</span>
                   <span className="offer-pay">{fmtMoney(l.price)}</span>
                 </div>
-                <ShipSpecs t={t} condition={l.condition} />
+                <ShipSpecs t={t} condition={l.condition} builtDay={l.builtDay} day={state.day} />
                 <div className="offer-actions">
                   <button className="primary small" disabled={l.price > buyingPower} onClick={() => onBuyUsed(l.id)}>
                     Osta…
@@ -88,13 +83,15 @@ export function ShipyardTab({ state, portId, onBuyNew, onBuyUsed }: Props) {
   )
 }
 
-function ShipSpecs({ t, condition }: { t: ShipType; condition?: number }) {
+function ShipSpecs({ t, condition, builtDay, day = 0 }: { t: ShipType; condition?: number; builtDay?: number; day?: number }) {
+  const dailyCost = Math.round(t.dailyCost * ageCostFactor(builtDay === undefined ? 0 : shipAge({ builtDay }, day)))
   return (
     <div className="offer-mid">
       {t.name} · {CLASS_LABEL[t.cargoClass]}
       <br />
-      {fmtNum(t.capacity)} t · {t.speed} solmua · {fmtMoney(t.dailyCost)}/pv
+      {fmtNum(t.capacity)} t · {t.speed} solmua · {fmtMoney(dailyCost)}/pv
       {condition !== undefined && <> · kunto {condition} %</>}
+      {builtDay !== undefined && <> · rakennettu {builtYear({ builtDay })}</>}
     </div>
   )
 }

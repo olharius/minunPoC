@@ -102,6 +102,8 @@ export interface ShipOrders {
   waitingSince?: number
 }
 
+export type Difficulty = 'easy' | 'normal' | 'hard'
+
 export interface OwnedShip {
   id: string
   name: string
@@ -117,6 +119,8 @@ export interface OwnedShip {
   dockUntil: number | null
   /** Day the company got the ship (for the fleet list). */
   acquiredDay: number
+  /** Day the ship was built; negative = before the game began. */
+  builtDay: number
   /** Freight pay earned by the ship, after contract penalties (for the year review). */
   earned?: number
   /** What was paid for a second-hand ship and in which condition; limits its resale value. */
@@ -208,6 +212,9 @@ export interface GameState {
   nextId: number
   /** Seed for markets and prices. */
   seed: number
+  difficulty: Difficulty
+  /** Own recent traffic per market ("region|cargo class"); lowers prices there (see saturation.ts). */
+  pressure: Record<string, number>
   /** Offer ids already taken this market week. */
   takenOffers: string[]
   log: LogEntry[]

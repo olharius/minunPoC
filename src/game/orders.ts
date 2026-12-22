@@ -2,6 +2,7 @@ import { getPort, PORTS } from '../data/ports'
 import { routeFor } from '../data/routes'
 import { getShipType } from '../data/shipTypes'
 import { MARKET_WEEK } from './calendar'
+import { rules } from './difficulty'
 import { fuelForVoyage, voyageEstimate } from './economy'
 import { captainMods } from './captains'
 import { canRepairAt, repairQuote, startRepair } from './fleet'
@@ -11,8 +12,8 @@ import { depart } from './sim'
 import { addLog as log, clone, getShip } from './state'
 import type { Contract, GameState, OwnedShip, ShipOrders } from './types'
 
-// Standing orders: a ship that waits in port picks the freight that earns the
-// most per day inside its area, sails empty back into the area when it is
+// Standing orders: a ship that waits in port takes a profitable
+// freight inside its area, sails empty back into the area when it is
 // outside it, and goes to dry dock by itself when worn.
 
 /** A freight broker finds the jobs for automated ships and takes this share of the pay. */
@@ -45,21 +46,25 @@ export interface OrderChoice {
   perDay: number
 }
 
-/** The best offer at the ship's port for its orders: on time, inside the area, earning the most per day. */
-export function bestOffer(s: GameState, ship: OwnedShip, orders: ShipOrders): OrderChoice | null {
+/**
+ * The job the broker finds for an automated ship: on time, inside the area and
+ * profitable. Except at the easy level the best ones are left for the player.
+ */
+export function brokerOffer(s: GameState, ship: OwnedShip, orders: ShipOrders): OrderChoice | null {
   if (!ship.portId) return null
   const t = getShipType(ship.typeId)
-  let best: OrderChoice | null = null
+  const { autopilotRank, autopilotExpress } = rules(s)
+  const found: OrderChoice[] = []
   for (const o of portOffers(s, ship.portId)) {
-    if (offerFits(ship, t, o) || !inArea(orders, o.to)) continue
+    if ((o.express && !autopilotExpress) || offerFits(ship, t, o) || !inArea(orders, o.to)) continue
     if (fuelForVoyage(routeFor(o.from, o.to, t).nm, t, ship.condition, orders.pace, captainMods(ship)) > t.fuelCapacity) continue
     const e = voyageEstimate(s, ship.id, o.to, o, orders.pace)
     const profit = e.profit - Math.round(o.pay * BROKER_FEE)
     if (e.late > 0 || profit <= 0) continue
-    const perDay = profit / e.plan.arriveInDays
-    if (!best || perDay > best.perDay) best = { contract: o, profit, perDay }
+    found.push({ contract: o, profit, perDay: profit / e.plan.arriveInDays })
   }
-  return best
+  found.sort((a, b) => b.perDay - a.perDay)
+  return found[Math.floor(found.length * autopilotRank)] ?? null
 }
 
 /** Where to sail empty: the nearest area port, preferring big ones when the ship is already inside. */
@@ -96,11 +101,11 @@ export function runOrders(state: GameState): GameState {
 
 function nextJob(s: GameState, ship: OwnedShip, orders: ShipOrders): GameState {
   const portId = ship.portId!
-  if (orders.autoRepair && ship.condition < AUTO_REPAIR_BELOW && canRepairAt(portId) && repairQuote(ship).cost <= s.money) {
+  if (orders.autoRepair && ship.condition < AUTO_REPAIR_BELOW && canRepairAt(portId) && repairQuote(ship, s.day).cost <= s.money) {
     return startRepair(s, ship.id)
   }
-  const best = bestOffer(s, ship, orders)
-  if (best) return depart(s, ship.id, best.contract.to, best.contract, orders.pace)
+  const job = brokerOffer(s, ship, orders)
+  if (job) return depart(s, ship.id, job.contract.to, job.contract, orders.pace)
 
   const waited = orders.waitingSince !== undefined ? s.day - orders.waitingSince : 0
   if (!inArea(orders, portId) || waited >= MARKET_WEEK) {

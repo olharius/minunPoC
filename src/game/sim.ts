@@ -9,6 +9,8 @@ import { monthEnd } from './bank'
 import { resolveEvent, rollSeaEvents } from './events'
 import { MONTH, monthOf } from './calendar'
 import { finishRepairs } from './fleet'
+import { ageCostFactor, OLD_SHIP_AGE, shipAge } from './aging'
+import { addPressure, fadePressure } from './saturation'
 import { captainDayAtSea, captainMods, shipDailyCost } from './captains'
 import { checkMilestones } from './milestones'
 import { BROKER_FEE, runOrders } from './orders'
@@ -58,6 +60,7 @@ export function depart(state: GameState, shipId: string, to: string, contract: C
     if (fit) throw new Error(fit)
     if (contract.from !== ship.portId || contract.to !== to) throw new Error('Rahti ei sovi tälle matkalle.')
     s.takenOffers = [...s.takenOffers, contract.id]
+    addPressure(s, contract.from, getCargo(contract.cargoId).cargoClass, contract.tonnes)
   }
   ship.voyage = { from: ship.portId!, to, departDay: s.day, arriveDay: s.day + plan.days, contract }
   if (pace !== 'normal') ship.voyage.pace = pace
@@ -98,10 +101,12 @@ export function advanceDay(state: GameState): GameState {
   if (marketWeek(s.day) !== prevWeek) s.takenOffers = []
   if (s.day % MONTH === 0) s.takenListings = []
 
+  fadePressure(s)
+
   let running = 0
   for (const ship of s.ships) {
     const t = getShipType(ship.typeId)
-    running += shipDailyCost(ship)
+    running += shipDailyCost(ship, s.day)
     if (ship.dockUntil !== null) running -= t.dailyCost / 2 // crew partly ashore while in dock
     if (!ship.voyage) continue
     // Burn only for the part of the day actually spent sailing.
@@ -109,19 +114,28 @@ export function advanceDay(state: GameState): GameState {
     const pace = ship.voyage.pace
     const m = captainMods(ship)
     ship.fuel = Math.max(0, Math.round((ship.fuel - effectiveFuelPerDay(t, ship.condition, pace, m) * sailed) * 10) / 10)
-    ship.condition = Math.max(0, Math.round((ship.condition - WEAR_PER_DAY * paceInfo(pace).wear * m.wear) * 100) / 100)
+    ship.condition = Math.max(0, Math.round((ship.condition - WEAR_PER_DAY * paceInfo(pace).wear * m.wear * ageCostFactor(shipAge(ship, s.day))) * 100) / 100)
     if (sailed > 0) captainDayAtSea(s, ship)
     if (s.day >= ship.voyage.arriveDay) arrive(s, ship)
   }
   s.money -= running
   s.ledger.running += running
   finishRepairs(s)
+  warnOldShips(s)
   rollSeaEvents(s)
   // Captains decide on their own: the first option is always the safe one.
   const decided = s.pendingEvent && s.settings.autoEvents ? resolveEvent(s, s.pendingEvent.options[0].id) : s
   // Ships under standing orders pick their next job.
   const out = runOrders(decided)
   return finishDay(out, state.money)
+}
+
+/** Tell once when a ship gets old. Mutates `s`. */
+function warnOldShips(s: GameState) {
+  for (const ship of s.ships) {
+    if (shipAge(ship, s.day) < OLD_SHIP_AGE || shipAge(ship, s.day - 1) >= OLD_SHIP_AGE) continue
+    log(s, { kind: 'warning', text: `${ship.name} täytti ${OLD_SHIP_AGE} vuotta. Vanhan laivan kulut kasvavat ja arvo laskee, joten harkitse sen uusimista.` })
+  }
 }
 
 function finishDay(s: GameState, moneyBefore: number): GameState {

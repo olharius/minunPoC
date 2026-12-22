@@ -41,7 +41,7 @@ describe('shipyard', () => {
   it('sells ships at condition-based value but never the last one', () => {
     expect(() => sellShip(game(), 's1')).toThrow('viimeistä')
     const s = buyNewShip({ ...game(), money: 5_000_000 }, 'rotterdam', 'coaster', 'B')
-    const value = shipValue(s.ships[0])
+    const value = shipValue(s.ships[0], 0)
     expect(value).toBe(3_200_000)
     const sold = sellShip(s, 's1')
     expect(sold.ships.map((x) => x.id)).toEqual(['s2'])
@@ -55,11 +55,11 @@ describe('second-hand resale', () => {
       const s = { ...game(), seed }
       for (const p of PORTS)
         for (const l of usedListings(s, p.id)) {
-          const ship = { ...s.ships[0], typeId: l.typeId, condition: l.condition, boughtUsed: { price: l.price, condition: l.condition } }
-          expect(shipValue(ship)).toBeLessThan(l.price)
-          expect(shipValue({ ...ship, condition: 100 })).toBeLessThan(l.price + repairQuote(ship).cost)
+          const ship = { ...s.ships[0], typeId: l.typeId, condition: l.condition, builtDay: l.builtDay, boughtUsed: { price: l.price, condition: l.condition } }
+          expect(shipValue(ship, 0)).toBeLessThan(l.price)
+          expect(shipValue({ ...ship, condition: 100 }, 0)).toBeLessThan(l.price + repairQuote(ship, 0).cost)
           // Wear lowers the value from what it was.
-          expect(shipValue({ ...ship, condition: 20 })).toBeLessThan(shipValue(ship))
+          expect(shipValue({ ...ship, condition: 20 }, 0)).toBeLessThan(shipValue(ship, 0))
         }
     }
   })
@@ -84,7 +84,7 @@ describe('condition and repairs', () => {
   it('repairs take days in dock and restore condition', () => {
     let s = game()
     s.ships[0].condition = 60
-    const q = repairQuote(s.ships[0])
+    const q = repairQuote(s.ships[0], 0)
     expect(q.points).toBe(40)
     s = startRepair(s, 's1')
     expect(s.ledger.repairs).toBe(q.cost)

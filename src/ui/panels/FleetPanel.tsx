@@ -1,5 +1,6 @@
 import { getPort } from '../../data/ports'
 import { getShipType } from '../../data/shipTypes'
+import { builtYear } from '../../game/aging'
 import { fmtDay, fmtNum } from '../../game/format'
 import { getCargo } from '../../game/market'
 import type { GameState, OwnedShip } from '../../game/types'
@@ -50,7 +51,7 @@ export function FleetPanel({ state, onSelectShip }: Props) {
                   <span className={`cond ${s.condition < 50 ? 'neg' : ''}`}>{Math.round(s.condition)} %</span>
                 </div>
                 <div className="muted">
-                  {t.name} · {fmtNum(t.capacity)} t{s.captain && ` · kapteeni ${s.captain.name} (taso ${s.captain.level})`}
+                  {t.name} · {fmtNum(t.capacity)} t · {builtYear(s)}{s.captain && ` · kapteeni ${s.captain.name} (taso ${s.captain.level})`}
                 </div>
                 <div className={`status ${st.cls}`}>{st.text}</div>
                 </div>

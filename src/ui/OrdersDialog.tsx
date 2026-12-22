@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { PORTS } from '../data/ports'
+import { rules } from '../game/difficulty'
 import { PACES, type Pace } from '../game/economy'
 import { AUTO_REPAIR_BELOW, BROKER_FEE } from '../game/orders'
 import type { GameState, ShipOrders } from '../game/types'
@@ -27,7 +28,10 @@ export function OrdersDialog({ state, shipId, onSave, onCancel }: Props) {
       <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <h2>Automaattiohjaus: {ship.name}</h2>
         <p className="hint">
-          Laiva valitsee itse rahdin, joka tuottaa eniten päivää kohden ja ehtii perille ajoissa. Jos sopivaa rahtia ei ole viikkoon, laiva siirtyy
+          {rules(state).autopilotRank === 0
+            ? 'Laiva valitsee itse rahdin, joka tuottaa eniten päivää kohden ja ehtii perille ajoissa.'
+            : 'Laiva ottaa itse kannattavan rahdin, joka ehtii perille ajoissa. Parhaat rahdit ja Expressit jäävät sinulle, joten itse ohjaamalla tienaat enemmän.'}{' '}
+          Jos sopivaa rahtia ei ole viikkoon, laiva siirtyy
           tyhjänä vilkkaampaan satamaan. Rahtimeklari ottaa jokaisesta rahdista {Math.round(BROKER_FEE * 100)} % palkkion. Voit ottaa ohjauksen
           takaisin milloin tahansa.
         </p>

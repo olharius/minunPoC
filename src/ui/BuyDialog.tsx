@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { getPort } from '../data/ports'
 import { getShipType } from '../data/shipTypes'
-import { creditAvailable } from '../game/bank'
+import { ageCostFactor, builtYear, shipAge } from '../game/aging'
+import { creditAvailable, loanRate } from '../game/bank'
 import { fmtMoney, fmtNum } from '../game/format'
 import { fleetNameKeys, isNameTaken, suggestName } from '../game/names'
 import type { GameState } from '../game/types'
@@ -16,12 +17,14 @@ interface Props {
   typeId: string
   price: number
   condition: number
+  /** Second-hand ships: day built. */
+  builtDay?: number
   suggestedName?: string
   onConfirm: (name: string, borrow: number) => void
   onCancel: () => void
 }
 
-export function BuyDialog({ state, portId, typeId, price, condition, suggestedName, onConfirm, onCancel }: Props) {
+export function BuyDialog({ state, portId, typeId, price, condition, builtDay, suggestedName, onConfirm, onCancel }: Props) {
   const t = getShipType(typeId)
   const [name, setName] = useState(() => suggestName(suggestedName ? [suggestedName] : NAME_IDEAS, fleetNameKeys(state)))
   const nameTaken = isNameTaken(state, name)
@@ -45,7 +48,13 @@ export function BuyDialog({ state, portId, typeId, price, condition, suggestedNa
           <dt>Kulutus</dt>
           <dd>{t.fuelPerDay} t/päivä</dd>
           <dt>Päiväkulut</dt>
-          <dd>{fmtMoney(t.dailyCost)}</dd>
+          <dd>{fmtMoney(Math.round(t.dailyCost * ageCostFactor(builtDay === undefined ? 0 : shipAge({ builtDay }, state.day))))}</dd>
+          {builtDay !== undefined && (
+            <>
+              <dt>Rakennettu</dt>
+              <dd>{builtYear({ builtDay })}</dd>
+            </>
+          )}
           <dt>Kunto</dt>
           <dd>{condition} %</dd>
           <dt className="total">Hinta</dt>
@@ -58,7 +67,7 @@ export function BuyDialog({ state, portId, typeId, price, condition, suggestedNa
         {nameTaken && <p className="error">Laivastossa on jo tämänniminen laiva. Valitse toinen nimi.</p>}
         {borrow > 0 &&
           (canAfford ? (
-            <p className="hint">Kassa ei riitä, joten pankista otetaan {fmtMoney(borrow)} lainaa (korko 9 % vuodessa).</p>
+            <p className="hint">Kassa ei riitä, joten pankista otetaan {fmtMoney(borrow)} lainaa (korko {Math.round(loanRate(state) * 100)} % vuodessa).</p>
           ) : (
             <p className="error">Kassa ja lainavara eivät riitä tähän kauppaan.</p>
           ))}

@@ -6,6 +6,7 @@ import { latePenalty, penaltyPerDay } from '../../game/economy'
 import { getCargo } from '../../game/market'
 import type { GameState, Voyage } from '../../game/types'
 import { activeHold, holdText, voyageProgress } from '../../game/voyage'
+import { builtYear, maxCondition, OLD_SHIP_AGE, shipAge } from '../../game/aging'
 import { shipDailyCost } from '../../game/captains'
 import { CaptainInfo } from './CaptainInfo'
 import { shipArt } from '../art'
@@ -120,6 +121,10 @@ export function ShipPanel({ state, shipId, clock, onClose, onSelectPort, onOrder
 
       <h3>Tekniset tiedot</h3>
       <dl className="facts">
+        <dt>Rakennettu</dt>
+        <dd>
+          {builtYear(ship)} ({fmtNum(Math.floor(shipAge(ship, state.day)))} v)
+        </dd>
         <dt>Lastitila</dt>
         <dd>{fmtNum(t.capacity)} t</dd>
         <dt>Nopeus</dt>
@@ -131,10 +136,15 @@ export function ShipPanel({ state, shipId, clock, onClose, onSelectPort, onOrder
         <dt>Kulutus</dt>
         <dd>{t.fuelPerDay} t/päivä</dd>
         <dt>Päiväkulut</dt>
-        <dd>{fmtMoney(shipDailyCost(ship))}</dd>
+        <dd>{fmtMoney(shipDailyCost(ship, state.day))}</dd>
         <dt>Kunto</dt>
         <dd>{Math.round(ship.condition)} %</dd>
       </dl>
+      {shipAge(ship, state.day) >= OLD_SHIP_AGE && (
+        <p className="hint">
+          Laiva on vanha: kulut kasvavat vuosi vuodelta, ja telakka saa sen kunnon enää {maxCondition(ship, state.day)} prosenttiin. Harkitse uuden ostamista.
+        </p>
+      )}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { getPort } from '../data/ports'
 import { getShipType } from '../data/shipTypes'
+import { ageCostFactor, shipAge } from './aging'
 import { monthOf } from './calendar'
 import { fmtMoney } from './format'
 import { hashString, rng } from './rng'
@@ -146,6 +147,7 @@ export function xpToNext(c: Captain): number | null {
   return c.level >= MAX_LEVEL ? null : LEVEL_XP[c.level] - c.xp
 }
 
-export function shipDailyCost(ship: OwnedShip): number {
-  return getShipType(ship.typeId).dailyCost + (ship.captain ? captainWage(ship.captain) : 0)
+/** Crew, insurance and upkeep per day; an old ship costs more to keep. */
+export function shipDailyCost(ship: OwnedShip, day: number): number {
+  return Math.round(getShipType(ship.typeId).dailyCost * ageCostFactor(shipAge(ship, day))) + (ship.captain ? captainWage(ship.captain) : 0)
 }

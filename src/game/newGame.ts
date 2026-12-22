@@ -1,19 +1,19 @@
 import { getShipType } from '../data/shipTypes'
 import { START_DATE } from './calendar'
-import type { GameState } from './types'
+import { difficultyRules } from './difficulty'
+import type { Difficulty, GameState } from './types'
 import { snapshot } from './yearReview'
 
-export const STARTING_MONEY = 2_000_000
 export const STARTING_SHIP_TYPE = 'coaster'
 
-export function newGame(companyName: string, homePortId: string, shipName: string): GameState {
+export function newGame(companyName: string, homePortId: string, shipName: string, difficulty: Difficulty = 'normal'): GameState {
   const type = getShipType(STARTING_SHIP_TYPE)
   const s: GameState = {
     companyName: companyName.trim() || 'Nimetön Varustamo',
     homePortId,
     day: 0,
     startDate: START_DATE,
-    money: STARTING_MONEY,
+    money: difficultyRules(difficulty).startingMoney,
     ships: [
       {
         id: 's1',
@@ -25,10 +25,13 @@ export function newGame(companyName: string, homePortId: string, shipName: strin
         voyage: null,
         dockUntil: null,
         acquiredDay: 0,
+        builtDay: 0,
       },
     ],
     nextId: 2,
     seed: Math.floor(Math.random() * 2 ** 31),
+    difficulty,
+    pressure: {},
     takenOffers: [],
     log: [{ day: 0, kind: 'info', text: `${companyName.trim() || 'Nimetön Varustamo'} perustettiin. Etsi ensimmäinen rahti kotisatamasta!` }],
     ledger: { revenue: 0, fuel: 0, harbour: 0, canal: 0, running: 0, repairs: 0, interest: 0, incidents: 0, penalties: 0, awards: 0 },

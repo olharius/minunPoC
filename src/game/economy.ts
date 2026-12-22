@@ -138,7 +138,7 @@ export function planVoyage(state: GameState, shipId: string, to: string, pace: P
   const fuelNeeded = fuelForVoyage(route.nm, t, ship.condition, pace, m)
   const fuelToBuy = Math.max(0, fuelNeeded - ship.fuel)
   const fuelCost = Math.round(fuelToBuy * fuelPrice(state, ship.portId))
-  const runningCost = Math.round(arriveInDays * shipDailyCost(ship))
+  const runningCost = Math.round(arriveInDays * shipDailyCost(ship, state.day))
   const fee = harbourFee(to, t, state)
   const canalTolls = route.canals.reduce((s, c) => s + canalToll(c, t), 0)
   return {

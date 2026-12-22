@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react'
 import { PORTS } from '../data/ports'
 import { fmtMoney } from '../game/format'
-import { newGame, STARTING_MONEY } from '../game/newGame'
+import { DIFFICULTIES, difficultyRules } from '../game/difficulty'
+import { newGame } from '../game/newGame'
 import { downloadText, readSaveFile, type SaveFile, type UnreadableSave } from '../game/save'
-import type { GameState } from '../game/types'
+import type { Difficulty, GameState } from '../game/types'
+import { VERSION } from '../data/releases'
 import { GAME_TITLE } from './title'
 import { TITLE_ART } from './art'
 import type { CSSProperties } from 'react'
@@ -24,6 +26,8 @@ export function StartScreen({ autosave, unreadable, onStart }: Props) {
   const [company, setCompany] = useState('')
   const [shipName, setShipName] = useState('')
   const [home, setHome] = useState('helsinki')
+  const [difficulty, setDifficulty] = useState<Difficulty>('normal')
+  const level = difficultyRules(difficulty)
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -63,7 +67,7 @@ export function StartScreen({ autosave, unreadable, onStart }: Props) {
             className="stack"
             onSubmit={(e) => {
               e.preventDefault()
-              onStart(newGame(company, home, shipName))
+              onStart(newGame(company, home, shipName, difficulty))
             }}
           >
             <label>
@@ -84,8 +88,19 @@ export function StartScreen({ autosave, unreadable, onStart }: Props) {
                 ))}
               </select>
             </label>
+            <div>
+              <strong id="difficulty-label" className="field-label">Vaikeustaso</strong>
+              <div className="pace-picker" role="radiogroup" aria-labelledby="difficulty-label">
+                {DIFFICULTIES.map((d) => (
+                  <button key={d.id} type="button" role="radio" aria-checked={difficulty === d.id} className={difficulty === d.id ? 'active' : ''} onClick={() => setDifficulty(d.id)}>
+                    <strong>{d.label}</strong>
+                  </button>
+                ))}
+              </div>
+              <p className="hint">{level.detail}</p>
+            </div>
             <p className="hint">
-              Aloitat {fmtMoney(STARTING_MONEY)} pääomalla ja yhdellä rannikkorahtilaivalla.
+              Aloitat {fmtMoney(level.startingMoney)} pääomalla ja yhdellä rannikkorahtilaivalla.
               {autosave && ' Uusi peli korvaa selaimeen tallennetun pelin, joten vie se ensin tiedostoon, jos haluat säilyttää sen.'}
             </p>
             <button className="primary" type="submit">
@@ -104,6 +119,7 @@ export function StartScreen({ autosave, unreadable, onStart }: Props) {
           </form>
         )}
 
+        <p className="version">Versio {VERSION}</p>
         {error && <p className="error">{error}</p>}
         <input
           ref={fileRef}

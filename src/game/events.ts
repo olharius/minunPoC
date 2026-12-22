@@ -279,7 +279,7 @@ export function resolveEvent(state: GameState, optionId: string): GameState {
     if (optionId === 'guards') {
       spend(costFor(ship, 40000), `${ship.name} palkkasi vartijat ja ylitti riskialueen turvallisesti.`)
     } else if (r.next() < P_HIJACK * captainMods(ship).hijack) {
-      const ransom = Math.round((shipValue(ship) * 0.05) / 1000) * 1000
+      const ransom = Math.round((shipValue(ship, s.day) * 0.05) / 1000) * 1000
       holdShip(v, s.day, RANSOM_DAYS, 'pirates')
       spend(ransom, `Merirosvot kaappasivat laivan ${ship.name}! Lunnaat maksettiin, ja matka viivästyy neljä päivää.`)
     } else {
@@ -374,7 +374,7 @@ export function eventOutlook(s: GameState): { ship: OwnedShip; options: OptionOu
       fuel,
     }
   }
-  const ransom = Math.round((shipValue(ship) * 0.05) / 1000) * 1000
+  const ransom = Math.round((shipValue(ship, s.day) * 0.05) / 1000) * 1000
   const rush = ev.kind === 'rush' ? rushOffer(s, ship) : null
   const options = ev.options.map((o): OptionOutlook => {
     switch (`${ev.kind}:${o.id}`) {

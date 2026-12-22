@@ -7,6 +7,8 @@ import { MARKET_WEEK, monthOf } from './calendar'
 import { inRange, penaltyPerDay } from './economy'
 import { activeEras, containerLotMax, eraPayFactor, openPorts, portOpen } from './timeline'
 import { yearAt } from './calendar'
+import { rules } from './difficulty'
+import { saturationFactor } from './saturation'
 import { cargoFactor, portOnStrike } from './news'
 import { hashString, rng } from './rng'
 import type { Contract, GameState, OwnedShip } from './types'
@@ -94,10 +96,19 @@ export function freightPay(cargo: CargoType, tonnes: number, nm: number, factor 
 export function portOffers(state: GameState, portId: string): Contract[] {
   if (portOnStrike(state, portId)) return []
   const taken = new Set(state.takenOffers)
-  // Copies, so nothing outside can change the cached board.
+  // Copies, so nothing outside can change the cached board. The company's own
+  // traffic changes prices from day to day, so it is not part of the cache.
   return weekBoard(state, portId)
     .filter((o) => !taken.has(o.id))
-    .map((o) => ({ ...o }))
+    .map((o) => {
+      const factor = rules(state).pay * saturationFactor(state, getPort(portId).region, getCargo(o.cargoId).cargoClass)
+      const c: Contract = { ...o, pay: Math.round((o.pay * factor) / 100) * 100 }
+      // The penalty follows the pay.
+      delete c.penaltyPerDay
+      c.penaltyPerDay = penaltyPerDay(c)
+      return c
+    })
+    .sort((a, b) => b.pay - a.pay)
 }
 
 // The board is drawn from the seed, so the same week always gives the same

@@ -48,7 +48,7 @@ export const SHIP_TYPES: ShipType[] = [
     fuelPerDay: 22,
     fuelCapacity: 1400,
     dailyCost: 5500,
-    price: 12_000_000,
+    price: 16_000_000,
   },
   {
     id: 'handysize',
@@ -60,7 +60,7 @@ export const SHIP_TYPES: ShipType[] = [
     fuelPerDay: 24,
     fuelCapacity: 1500,
     dailyCost: 6500,
-    price: 14_000_000,
+    price: 11_000_000,
   },
   {
     id: 'panamax-bulk',
@@ -96,7 +96,7 @@ export const SHIP_TYPES: ShipType[] = [
     fuelPerDay: 70,
     fuelCapacity: 4500,
     dailyCost: 15000,
-    price: 55_000_000,
+    price: 70_000_000,
   },
   {
     id: 'product-tanker',
@@ -108,7 +108,7 @@ export const SHIP_TYPES: ShipType[] = [
     fuelPerDay: 30,
     fuelCapacity: 2000,
     dailyCost: 8500,
-    price: 26_000_000,
+    price: 22_000_000,
   },
   {
     id: 'aframax',
@@ -120,7 +120,7 @@ export const SHIP_TYPES: ShipType[] = [
     fuelPerDay: 46,
     fuelCapacity: 3500,
     dailyCost: 13500,
-    price: 48_000_000,
+    price: 54_000_000,
   },
   {
     id: 'post-panamax-container',
@@ -132,7 +132,7 @@ export const SHIP_TYPES: ShipType[] = [
     fuelPerDay: 110,
     fuelCapacity: 7000,
     dailyCost: 21000,
-    price: 85_000_000,
+    price: 115_000_000,
     tooWideForPanama: true,
     availableFrom: 1996,
   },

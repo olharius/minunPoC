@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { loadFromBrowser, saveToBrowser } from './game/save'
+import { VERSION } from './data/releases'
+import { loadFromBrowser, markReleaseSeen, saveToBrowser } from './game/save'
 import type { GameState } from './game/types'
 import { GameScreen } from './ui/GameScreen'
 import { StartScreen } from './ui/StartScreen'
@@ -9,12 +10,18 @@ export default function App() {
   const [state, setState] = useState<GameState | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
 
+  const start = (s: GameState) => {
+    // Someone who begins on this version has nothing to catch up on.
+    if (s.day === 0) markReleaseSeen(VERSION)
+    setState(s)
+  }
+
   // Autosave on every change.
   useEffect(() => {
     if (state) setSaveFailed(!saveToBrowser(state))
   }, [state])
 
-  if (!state) return <StartScreen autosave={stored.save} unreadable={stored.unreadable} onStart={setState} />
+  if (!state) return <StartScreen autosave={stored.save} unreadable={stored.unreadable} onStart={start} />
   return (
     <GameScreen
       state={state}

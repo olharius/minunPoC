@@ -1,4 +1,5 @@
 import { MONTH } from './calendar'
+import { rules } from './difficulty'
 import { fleetValue } from './fleet'
 import { fmtMoney } from './format'
 import { addLog as log, clone } from './state'
@@ -6,7 +7,11 @@ import type { GameState } from './types'
 
 // The bank: one running loan, interest monthly, credit secured on the fleet.
 
-export const LOAN_RATE = 0.09
+/** Interest per year. */
+export function loanRate(state: Pick<GameState, 'difficulty'>): number {
+  return rules(state).loanRate
+}
+
 /** Credit the bank always offers, on top of 60 % of the fleet's value. */
 const BASE_CREDIT = 500_000
 
@@ -19,7 +24,7 @@ export function creditAvailable(state: GameState): number {
 }
 
 export function monthlyInterest(state: GameState): number {
-  return Math.round((state.loan * LOAN_RATE) / 12)
+  return Math.round((state.loan * loanRate(state)) / 12)
 }
 
 export function borrow(state: GameState, amount: number): GameState {
@@ -53,7 +58,7 @@ export function monthEnd(s: GameState) {
   if (interest > 0) {
     s.money -= interest
     s.ledger.interest += interest
-    log(s, { kind: 'bank', text: `Lainan korko (${Math.round(LOAN_RATE * 100)} % vuodessa).`, amount: -interest })
+    log(s, { kind: 'bank', text: `Lainan korko (${Math.round(loanRate(s) * 100)} % vuodessa).`, amount: -interest })
   }
   if (s.money < 0) {
     const need = Math.ceil(-s.money / 10000) * 10000

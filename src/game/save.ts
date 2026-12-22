@@ -5,7 +5,7 @@ import { snapshot, yearOfDay } from './yearReview'
 
 // Save format. Bump SAVE_VERSION and add a step to `migrate` whenever
 // GameState changes shape, so old saves keep loading.
-export const SAVE_VERSION = 6
+export const SAVE_VERSION = 7
 const STORAGE_KEY = 'minunpoc.autosave'
 /** Copy of the last autosave that could not be read. */
 const BACKUP_KEY = 'minunpoc.autosave.varmuuskopio'
@@ -75,6 +75,13 @@ function migrate(version: number, state: Record<string, unknown>): GameState {
     // v5: express jobs and contract penalties (old contracts get the normal penalty rate).
     s.ledger = { ...(s.ledger as object), penalties: 0 }
   }
+  if (version < 7) {
+    // v7: difficulty, market saturation and ship age. Old games go on at the easy level,
+    // and their ships start to age only now. Before v6, whose snapshot values the fleet.
+    s.difficulty = 'easy'
+    s.pressure = {}
+    s.ships = (s.ships as Record<string, unknown>[]).map((ship) => ({ ...ship, builtDay: s.day }))
+  }
   if (version < 6) {
     // v6: milestones, year reviews and awards. Ports where ships are now count as visited.
     s.ledger = { ...(s.ledger as object), awards: 0 }
@@ -98,7 +105,7 @@ function validate(s: GameState) {
     Array.isArray(s.ships) &&
     s.ships.length > 0 &&
     [s.log, s.takenOffers, s.takenListings, s.milestones, s.yearReports].every(Array.isArray) &&
-    [s.ledger, s.settings, s.stats, s.yearStart].every(isRecord)
+    [s.ledger, s.settings, s.stats, s.yearStart, s.pressure].every(isRecord)
   if (!ok) throw new Error('Tallennus on vioittunut.')
 }
 
@@ -151,6 +158,25 @@ export function loadFromBrowser(): StoredGame {
 export function clearBrowserSave() {
   try {
     localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // ignore
+  }
+}
+
+const RELEASE_KEY = 'minunpoc.versio'
+
+/** Whether the player has seen the news of this version. */
+export function releaseSeen(version: string): boolean {
+  try {
+    return localStorage.getItem(RELEASE_KEY) === version
+  } catch {
+    return true
+  }
+}
+
+export function markReleaseSeen(version: string) {
+  try {
+    localStorage.setItem(RELEASE_KEY, version)
   } catch {
     // ignore
   }
