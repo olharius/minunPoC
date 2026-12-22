@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { PORTS } from '../data/ports'
 import { fmtMoney } from '../game/format'
 import { newGame, STARTING_MONEY } from '../game/newGame'
-import { readSaveFile, type SaveFile } from '../game/save'
+import { downloadText, readSaveFile, type SaveFile, type UnreadableSave } from '../game/save'
 import type { GameState } from '../game/types'
 import { GAME_TITLE } from './title'
 import { TITLE_ART } from './art'
@@ -14,10 +14,12 @@ const BG = { '--title-wide': abs(TITLE_ART.wide), '--title-tall': abs(TITLE_ART.
 
 interface Props {
   autosave: SaveFile | null
+  /** A stored game this version could not open. */
+  unreadable: UnreadableSave | null
   onStart: (state: GameState) => void
 }
 
-export function StartScreen({ autosave, onStart }: Props) {
+export function StartScreen({ autosave, unreadable, onStart }: Props) {
   const [mode, setMode] = useState<'menu' | 'new'>(autosave ? 'menu' : 'new')
   const [company, setCompany] = useState('')
   const [shipName, setShipName] = useState('')
@@ -32,6 +34,16 @@ export function StartScreen({ autosave, onStart }: Props) {
       <div className="start-card">
         <h1>{GAME_TITLE}</h1>
         <p className="tagline">Rakenna varustamo yhdestä rannikkorahtilaivasta maailmanlaajuiseksi laivastoksi.</p>
+
+        {unreadable && (
+          <div className="save-warning" role="alert">
+            <strong>Tallennettua peliä ei voitu avata.</strong> {unreadable.reason} Peli on yhä tallessa. Lataa se tiedostoksi ennen uuden pelin aloittamista, jotta
+            voit yrittää avata sen myöhemmin.
+            <button type="button" className="small" onClick={() => downloadText(unreadable.text, 'merten-keisari-vanha-tallennus.json')}>
+              Lataa vanha tallennus tiedostoksi
+            </button>
+          </div>
+        )}
 
         {mode === 'menu' && autosave && (
           <div className="stack">

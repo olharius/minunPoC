@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PORTS } from '../data/ports'
-import { getRoute, pointAlong } from '../data/routes'
+import { getRoute, pointAlong, routeFor, voyageRoute } from '../data/routes'
 import { getShipType } from '../data/shipTypes'
 import { latePenalty, penaltyPerDay, planVoyage } from './economy'
 import { offerFits, portOffers } from './market'
@@ -30,6 +30,21 @@ describe('routes', () => {
     expect(asia.nm).toBeGreaterThan(7800)
     expect(asia.nm).toBeLessThan(9000)
     expect(getRoute('newyork', 'losangeles').canals).toContain('panama')
+  })
+
+  it('sends ships too wide for the Panama Canal another way', () => {
+    const wide = getShipType('post-panamax-container')
+    const normal = getRoute('newyork', 'losangeles')
+    const round = routeFor('newyork', 'losangeles', wide)
+    expect(round.canals).not.toContain('panama')
+    expect(round.nm).toBeGreaterThan(normal.nm)
+    for (const a of PORTS) for (const b of PORTS) if (a.id !== b.id) expect(routeFor(a.id, b.id, wide).canals).not.toContain('panama')
+
+    const s = newGame('Testi', 'newyork', 'Leveä')
+    Object.assign(s.ships[0], { typeId: wide.id, fuel: wide.fuelCapacity })
+    const sailing = depart(s, 's1', 'losangeles')
+    expect(sailing.stats.canalsUsed).not.toContain('panama')
+    expect(voyageRoute(sailing.ships[0].voyage!)).toBe(round)
   })
 
   it('reverses paths for the opposite direction', () => {

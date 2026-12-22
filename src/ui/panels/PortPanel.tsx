@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { getPort } from '../../data/ports'
 import { openPorts } from '../../game/timeline'
-import { getRoute } from '../../data/routes'
+import { routeFor } from '../../data/routes'
 import { getShipType } from '../../data/shipTypes'
 import { mainExports, mainImports } from '../../data/trade'
 import { BUNKER_HUBS, fuelPrice, fuelPriceLevel, harbourFee, inRange, penaltyPerDay } from '../../game/economy'
@@ -24,7 +24,7 @@ export interface PortActions {
   onSell: (shipId: string) => void
   onBuyNew: (portId: string, typeId: string) => void
   onBuyUsed: (listingId: string) => void
-  onPreview: (to: string | null) => void
+  onPreview: (to: string | null, shipId?: string) => void
   onHire: (shipId: string, captainId: string) => void
   onOrders: (shipId: string) => void
 }
@@ -179,9 +179,9 @@ function FreightTab({ state, portId, ship, onChooseOffer, onChooseEmpty, onPrevi
       <ul className="offers">
         {offers.map(({ o, why }) => {
           const cargo = getCargo(o.cargoId)
-          const nm = getRoute(portId, o.to).nm
+          const nm = routeFor(portId, o.to, t).nm
           return (
-            <li key={o.id} className={`offer${o.express ? ' express' : ''}${why ? ' no-fit' : ''}`} onMouseEnter={() => onPreview(o.to)} onMouseLeave={() => onPreview(null)}>
+            <li key={o.id} className={`offer${o.express ? ' express' : ''}${why ? ' no-fit' : ''}`} onMouseEnter={() => onPreview(o.to, ship?.id)} onMouseLeave={() => onPreview(null)}>
               <div className="offer-top">
                 <span className="offer-cargo">
                   {o.express && <span className="badge express">Express</span>}
@@ -217,14 +217,14 @@ function FreightTab({ state, portId, ship, onChooseOffer, onChooseEmpty, onPrevi
               value={emptyTo}
               onChange={(e) => {
                 setEmptyTo(e.target.value)
-                onPreview(e.target.value || null)
+                onPreview(e.target.value || null, ship.id)
               }}
             >
               <option value="">Valitse satama…</option>
               {openPorts(state.day).filter((x) => x.id !== portId)
                 .sort((a, b) => a.name.localeCompare(b.name, 'fi'))
                 .map((x) => {
-                  const nm = getRoute(portId, x.id).nm
+                  const nm = routeFor(portId, x.id, t).nm
                   const ok = inRange(t, nm, ship.condition)
                   return (
                     <option key={x.id} value={x.id} disabled={!ok}>

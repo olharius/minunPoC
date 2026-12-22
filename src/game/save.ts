@@ -7,6 +7,8 @@ import { snapshot, yearOfDay } from './yearReview'
 // GameState changes shape, so old saves keep loading.
 export const SAVE_VERSION = 6
 const STORAGE_KEY = 'minunpoc.autosave'
+/** Copy of the last autosave that could not be read. */
+const BACKUP_KEY = 'minunpoc.autosave.varmuuskopio'
 
 export interface SaveFile {
   game: 'minunpoc'
@@ -33,8 +35,13 @@ export function parseSave(text: string): SaveFile {
   if (data.version > SAVE_VERSION) {
     throw new Error('Tallennus on tehty pelin uudemmalla versiolla.')
   }
-  const migrated = migrate(data.version, data.state)
-  validate(migrated)
+  let migrated: GameState
+  try {
+    migrated = migrate(data.version, data.state)
+    validate(migrated)
+  } catch {
+    throw new Error('Tallennus on vioittunut.')
+  }
   // Older versions allowed two ships with the same name; number the later ones.
   migrated.ships = dedupeShipNames(migrated.ships)
   return { game: 'minunpoc', version: SAVE_VERSION, savedAt: String(data.savedAt ?? ''), state: migrated }
@@ -89,7 +96,9 @@ function validate(s: GameState) {
     typeof s.money === 'number' &&
     typeof s.seed === 'number' &&
     Array.isArray(s.ships) &&
-    Array.isArray(s.log)
+    s.ships.length > 0 &&
+    [s.log, s.takenOffers, s.takenListings, s.milestones, s.yearReports].every(Array.isArray) &&
+    [s.ledger, s.settings, s.stats, s.yearStart].every(isRecord)
   if (!ok) throw new Error('Tallennus on vioittunut.')
 }
 
@@ -108,12 +117,34 @@ export function saveToBrowser(state: GameState): boolean {
   }
 }
 
-export function loadFromBrowser(): SaveFile | null {
+/** A stored game this version cannot read: why, and its raw text so the player can keep it. */
+export interface UnreadableSave {
+  reason: string
+  text: string
+}
+
+export interface StoredGame {
+  save: SaveFile | null
+  unreadable: UnreadableSave | null
+}
+
+/**
+ * The autosaved game. If it cannot be read, it is copied aside at once, because
+ * starting a new game overwrites the autosave.
+ */
+export function loadFromBrowser(): StoredGame {
+  let text: string | null = null
   try {
-    const text = localStorage.getItem(STORAGE_KEY)
-    return text ? parseSave(text) : null
-  } catch {
-    return null
+    text = localStorage.getItem(STORAGE_KEY)
+    return { save: text ? parseSave(text) : null, unreadable: null }
+  } catch (e) {
+    if (text === null) return { save: null, unreadable: null }
+    try {
+      localStorage.setItem(BACKUP_KEY, text)
+    } catch {
+      // No room for a copy: the start screen still offers it as a file.
+    }
+    return { save: null, unreadable: { reason: (e as Error).message, text } }
   }
 }
 
@@ -128,16 +159,20 @@ export function clearBrowserSave() {
 // ---- File export / import (move a game between devices) ----
 
 export function downloadSave(state: GameState) {
-  const blob = new Blob([JSON.stringify(toSaveFile(state), null, 2)], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
   const slug = state.companyName.toLowerCase().replace(/[^a-z0-9åäö]+/g, '-').replace(/^-|-$/g, '') || 'varustamo'
+  downloadText(JSON.stringify(toSaveFile(state), null, 2), `${slug}-paiva-${state.day}.json`)
+}
+
+export function downloadText(text: string, fileName: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
+  const a = document.createElement('a')
   a.href = url
-  a.download = `${slug}-paiva-${state.day}.json`
+  a.download = fileName
   document.body.appendChild(a)
   a.click()
   a.remove()
-  URL.revokeObjectURL(url)
+  // Some browsers start the download only after a moment.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 export async function readSaveFile(file: File): Promise<SaveFile> {

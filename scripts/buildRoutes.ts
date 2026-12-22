@@ -10,8 +10,9 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { feature } from 'topojson-client'
 import type { GeometryCollection, Topology } from 'topojson-specification'
-import { PORTS } from '../src/data/ports'
+import { PORTS, type Port } from '../src/data/ports'
 import { CANALS } from '../src/data/canals'
+import { densify, encodePath, type PackedRoute } from '../src/data/routePath'
 
 const RES = 0.5
 const COLS = 360 / RES
@@ -295,54 +296,37 @@ function smooth(path: number[]): number[] {
   return out
 }
 
-export interface RouteData {
-  nm: number
-  canals: string[]
-  path: LonLat[]
-}
-
-// Line-of-sight is checked in lon/lat space, so the drawn line must follow
-// lon/lat space too: add points every ≤2° so arcs don't bulge over land.
-function densify(pts: LonLat[]): LonLat[] {
-  const out: LonLat[] = [pts[0]]
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1]
-    const b: LonLat = [pts[i][0], pts[i][1]]
-    // across the antimeridian: interpolate the short way round
-    if (b[0] - a[0] > 180) b[0] -= 360
-    else if (b[0] - a[0] < -180) b[0] += 360
-    const n = Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) / 2)
-    for (let s = 1; s <= n; s++) {
-      let lon = a[0] + ((b[0] - a[0]) * s) / n
-      if (lon > 180) lon -= 360
-      if (lon < -180) lon += 360
-      out.push([lon, a[1] + ((b[1] - a[1]) * s) / n])
-    }
-  }
-  return out
-}
-
-const round = (n: number) => Math.round(n * 100) / 100
 const portCell = new Map(PORTS.map((p) => [p.id, nearestWater(p.lon, p.lat)]))
-const routes: Record<string, RouteData> = {}
-const ids = PORTS.map((p) => p.id).sort()
-const t0 = Date.now()
-for (let i = 0; i < ids.length; i++)
-  for (let j = i + 1; j < ids.length; j++) {
-    const a = PORTS.find((p) => p.id === ids[i])!
-    const b = PORTS.find((p) => p.id === ids[j])!
-    let raw: number[]
-    try {
-      raw = astar(portCell.get(a.id)!, portCell.get(b.id)!)
-    } catch {
-      throw new Error(`No sea route ${a.id} → ${b.id}`)
-    }
-    const canals = [...new Set(raw.map((k) => canalCells.get(k)).filter((x): x is string => !!x))]
-    const pts = densify([[a.lon, a.lat], ...smooth(raw).map(cellLL), [b.lon, b.lat]])
-    let nm = 0
-    for (let k = 0; k < pts.length - 1; k++) nm += hav(pts[k], pts[k + 1])
-    routes[`${a.id}|${b.id}`] = { nm: Math.round(nm), canals, path: pts.map(([x, y]) => [round(x), round(y)]) }
-  }
 
-writeFileSync(new URL('../src/data/routes.json', import.meta.url), JSON.stringify(routes))
-console.log(`${Object.keys(routes).length} routes in ${Date.now() - t0} ms`)
+function build(a: Port, b: Port): PackedRoute {
+  let raw: number[]
+  try {
+    raw = astar(portCell.get(a.id)!, portCell.get(b.id)!)
+  } catch {
+    throw new Error(`No sea route ${a.id} → ${b.id}`)
+  }
+  const canals = [...new Set(raw.map((k) => canalCells.get(k)).filter((x): x is string => !!x))]
+  const corners: LonLat[] = [[a.lon, a.lat], ...smooth(raw).map(cellLL), [b.lon, b.lat]]
+  const pts = densify(corners)
+  let nm = 0
+  for (let k = 0; k < pts.length - 1; k++) nm += hav(pts[k], pts[k + 1])
+  return [Math.round(nm), canals.join(','), encodePath(corners)]
+}
+
+const routes: Record<string, PackedRoute> = {}
+/** Ways round for ships too wide for the Panama Canal, only where the normal route uses it. */
+const aroundPanama: Record<string, PackedRoute> = {}
+const byId = new Map(PORTS.map((p) => [p.id, p]))
+const ids = PORTS.map((p) => p.id).sort()
+const pairs = ids.flatMap((a, i) => ids.slice(i + 1).map((b) => [a, b] as const))
+const t0 = Date.now()
+for (const [a, b] of pairs) routes[`${a}|${b}`] = build(byId.get(a)!, byId.get(b)!)
+
+for (const [k, id] of canalCells) if (id === 'panama') blocked[k] = 1
+for (const [a, b] of pairs) {
+  const key = `${a}|${b}`
+  if (routes[key][1].split(',').includes('panama')) aroundPanama[key] = build(byId.get(a)!, byId.get(b)!)
+}
+
+writeFileSync(new URL('../src/data/routes.json', import.meta.url), JSON.stringify({ routes, aroundPanama }))
+console.log(`${pairs.length} routes and ${Object.keys(aroundPanama).length} ways round Panama in ${Date.now() - t0} ms`)

@@ -15,10 +15,29 @@ export { MONTH } from './calendar'
 export const NEWBUILD_PORT_SIZE = 3
 export const REPAIR_PORT_SIZE = 2
 
-/** Second-hand value: 20 % for a wreck up to 80 % for a ship in perfect shape. */
-export function shipValue(ship: OwnedShip): number {
+/** Repair cost per condition point, as a share of the new price. */
+const REPAIR_RATE = 0.0008
+/** A second-hand ship resells for at most this share of what was paid for it. */
+const RESALE_SHARE = 0.92
+
+/** Share of the new price by condition: 20 % for a wreck up to 80 % for a ship in perfect shape. */
+const conditionShare = (condition: number) => 0.2 + 0.6 * (condition / 100)
+
+/**
+ * What the ship sells for. A ship bought second-hand is an older hull: its value
+ * follows what was paid for it, and a repair never adds more than it costs.
+ * Otherwise buying, repairing and reselling would print money.
+ */
+export function shipValue(ship: Pick<OwnedShip, 'typeId' | 'condition' | 'boughtUsed'>): number {
   const t = getShipType(ship.typeId)
-  return Math.round((t.price * (0.2 + 0.6 * (ship.condition / 100))) / 10000) * 10000
+  const value = Math.round((t.price * conditionShare(ship.condition)) / 10000) * 10000
+  const b = ship.boughtUsed
+  if (!b) return value
+  const base = b.price * RESALE_SHARE
+  const gained = ship.condition - b.condition
+  const limit =
+    gained >= 0 ? base + t.price * REPAIR_RATE * RESALE_SHARE * gained : (base * conditionShare(ship.condition)) / conditionShare(b.condition)
+  return Math.min(value, Math.floor(limit / 10000) * 10000)
 }
 
 export function fleetValue(state: GameState): number {
@@ -34,7 +53,7 @@ export interface Repair {
 export function repairQuote(ship: OwnedShip): Repair {
   const t = getShipType(ship.typeId)
   const points = Math.max(0, Math.round(100 - ship.condition))
-  return { points, cost: Math.round((t.price * 0.0008 * points) / 100) * 100, days: Math.max(1, Math.ceil(points / 8)) }
+  return { points, cost: Math.round((t.price * REPAIR_RATE * points) / 100) * 100, days: Math.max(1, Math.ceil(points / 8)) }
 }
 
 export interface Listing {
@@ -136,6 +155,7 @@ export function buyUsedShip(state: GameState, listingId: string, name: string): 
   pay(s, listing.price)
   s.takenListings = [...s.takenListings, listing.id]
   const ship = addShip(s, t, name, portId, listing.condition)
+  ship.boughtUsed = { price: listing.price, condition: listing.condition }
   log(s, { kind: 'shipyard', text: `Ostettiin käytetty ${t.name.toLowerCase()} ${ship.name} (${getPort(portId).name}, kunto ${listing.condition} %).`, amount: -listing.price })
   return s
 }

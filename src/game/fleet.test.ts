@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { PORTS } from '../data/ports'
 import { getShipType } from '../data/shipTypes'
 import { borrow, creditAvailable, creditLimit, monthlyInterest, repay } from './bank'
 import { planVoyage } from './economy'
@@ -45,6 +46,28 @@ describe('shipyard', () => {
     const sold = sellShip(s, 's1')
     expect(sold.ships.map((x) => x.id)).toEqual(['s2'])
     expect(sold.money).toBe(s.money + value)
+  })
+})
+
+describe('second-hand resale', () => {
+  it('buying, repairing and reselling never makes money', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const s = { ...game(), seed }
+      for (const p of PORTS)
+        for (const l of usedListings(s, p.id)) {
+          const ship = { ...s.ships[0], typeId: l.typeId, condition: l.condition, boughtUsed: { price: l.price, condition: l.condition } }
+          expect(shipValue(ship)).toBeLessThan(l.price)
+          expect(shipValue({ ...ship, condition: 100 })).toBeLessThan(l.price + repairQuote(ship).cost)
+          // Wear lowers the value from what it was.
+          expect(shipValue({ ...ship, condition: 20 })).toBeLessThan(shipValue(ship))
+        }
+    }
+  })
+
+  it('remembers the purchase on the ship', () => {
+    const s0 = { ...game(), money: 1e9 }
+    const l = usedListings(s0, 'rotterdam')[0]
+    expect(buyUsedShip(s0, l.id, '').ships[1].boughtUsed).toEqual({ price: l.price, condition: l.condition })
   })
 })
 

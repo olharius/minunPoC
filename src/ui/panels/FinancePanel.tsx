@@ -52,6 +52,9 @@ export function FinancePanel({ state, onBorrow, onRepay, onShowYear }: Props) {
             Lainaa {short(a)}
           </button>
         ))}
+        <button className="small" disabled={avail <= 0} onClick={() => onBorrow(avail)}>
+          Lainaa kaikki ({fmtMoney(avail)})
+        </button>
       </div>
       <div className="btn-row">
         {STEPS.map((a) => (

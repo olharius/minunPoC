@@ -28,6 +28,8 @@ export interface Voyage {
   /** May be fractional; the ship docks on the first whole day at or after it. */
   arriveDay: number
   contract: Contract | null
+  /** Took the way round because the ship is too wide for the Panama Canal. */
+  avoidPanama?: boolean
   /** Share of the freight pay still earned (cargo damage lowers it). */
   payFactor?: number
   /** Kinds of decision events already met on this voyage (each at most once). */
@@ -73,6 +75,8 @@ export interface Settings {
   manualDocking: boolean
   /** Let captains handle events at sea (always the safe option) without asking. */
   autoEvents: boolean
+  /** Stop time when a ship starts waiting for orders or its port gets new offers; missing = yes (older saves). */
+  pauseOnIdle?: boolean
 }
 
 export type CaptainTrait = 'navigator' | 'mechanic' | 'saver' | 'trader' | 'seadog'
@@ -115,6 +119,8 @@ export interface OwnedShip {
   acquiredDay: number
   /** Freight pay earned by the ship, after contract penalties (for the year review). */
   earned?: number
+  /** What was paid for a second-hand ship and in which condition; limits its resale value. */
+  boughtUsed?: { price: number; condition: number }
   captain?: Captain
   orders?: ShipOrders
 }

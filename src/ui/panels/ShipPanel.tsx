@@ -1,33 +1,34 @@
+import { useRef } from 'react'
 import { getPort } from '../../data/ports'
 import { getShipType } from '../../data/shipTypes'
 import { fmtDay, fmtMoney, fmtNum } from '../../game/format'
 import { latePenalty, penaltyPerDay } from '../../game/economy'
 import { getCargo } from '../../game/market'
-import type { GameState } from '../../game/types'
+import type { GameState, Voyage } from '../../game/types'
 import { activeHold, holdText, voyageProgress } from '../../game/voyage'
 import { shipDailyCost } from '../../game/captains'
 import { CaptainInfo } from './CaptainInfo'
 import { shipArt } from '../art'
 import { PixelArt } from '../PixelArt'
+import { useFrame, type Clock } from '../useClock'
 
 interface Props {
   state: GameState
   shipId: string
-  time: number
+  clock: Clock
   onClose: () => void
   onSelectPort: (id: string) => void
   onOrders: (shipId: string) => void
   onDismissCaptain: (shipId: string) => void
 }
 
-export function ShipPanel({ state, shipId, time, onClose, onSelectPort, onOrders, onDismissCaptain }: Props) {
+export function ShipPanel({ state, shipId, clock, onClose, onSelectPort, onOrders, onDismissCaptain }: Props) {
   const ship = state.ships.find((s) => s.id === shipId)
   if (!ship) return null
   const t = getShipType(ship.typeId)
   const v = ship.voyage
   const dateOf = (day: number) => fmtDay(state, day)
-  const progress = v ? voyageProgress(v, time) : 0
-  const hold = v ? activeHold(v, time) : null
+  const hold = v ? activeHold(v, state.day) : null
 
   return (
     <div>
@@ -69,10 +70,8 @@ export function ShipPanel({ state, shipId, time, onClose, onSelectPort, onOrders
               {getPort(v.to).name}
             </button>
           </div>
-          {hold && <div className="hold-note">{hold.reason === 'pirates' ? '☠' : hold.reason === 'rescue' ? '🛟' : hold.reason === 'ice' ? '🧊' : '🔧'} {holdText(hold, time)}</div>}
-          <div className="progress">
-            <div style={{ width: `${progress * 100}%` }} />
-          </div>
+          {hold && <div className="hold-note">{hold.reason === 'pirates' ? '☠' : hold.reason === 'rescue' ? '🛟' : hold.reason === 'ice' ? '🧊' : '🔧'} {holdText(hold, state.day)}</div>}
+          <VoyageBar voyage={v} day={state.day} clock={clock} />
           <dl className="facts">
             <dt>Lähti</dt>
             <dd>{dateOf(v.departDay)}</dd>
@@ -136,6 +135,19 @@ export function ShipPanel({ state, shipId, time, onClose, onSelectPort, onOrders
         <dt>Kunto</dt>
         <dd>{Math.round(ship.condition)} %</dd>
       </dl>
+    </div>
+  )
+}
+
+/** Progress bar that moves with the clock without re-rendering the panel. */
+function VoyageBar({ voyage, day, clock }: { voyage: Voyage; day: number; clock: Clock }) {
+  const bar = useRef<HTMLDivElement>(null)
+  useFrame(clock, day, (time) => {
+    bar.current!.style.width = `${voyageProgress(voyage, time) * 100}%`
+  })
+  return (
+    <div className="progress">
+      <div ref={bar} />
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { getPort } from '../data/ports'
-import { getRoute } from '../data/routes'
+import { routeFor } from '../data/routes'
 import { fmtDate, fmtMoney } from '../game/format'
 import { currentDate } from '../game/newGame'
 import { downloadSave, readSaveFile } from '../game/save'
@@ -33,6 +33,8 @@ import { WorldMap } from './WorldMap'
 
 interface Props {
   state: GameState
+  /** The browser refused the latest autosave. */
+  saveFailed: boolean
   onChange: (state: GameState) => void
   onQuit: () => void
 }
@@ -42,16 +44,16 @@ type Pending = { shipId: string; to: string; contract: Contract | null } | null
 type Purchase = { portId: string; typeId: string; price: number; condition: number; listingId?: string; name?: string } | null
 type RootTab = 'fleet' | 'goals' | 'finance' | 'log'
 
-export function GameScreen({ state, onChange, onQuit }: Props) {
+export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
   const [selection, setSelection] = useState<Selection>(null)
   const [pending, setPending] = useState<Pending>(null)
   const [purchase, setPurchase] = useState<Purchase>(null)
   const [rootTab, setRootTab] = useState<RootTab>('fleet')
   const [dockQueue, setDockQueue] = useState<string[]>([])
-  const [previewTo, setPreviewTo] = useState<string | null>(null)
+  const [previewTo, setPreviewTo] = useState<{ to: string; shipId?: string } | null>(null)
   const [running, setRunning] = useState(false)
   const [speed, setSpeed] = useState(0)
-  const [pauseOnIdle, setPauseOnIdle] = useState(true)
+  const pauseOnIdle = state.settings.pauseOnIdle ?? true
   const [idleQueue, setIdleQueue] = useState<IdleNotice[]>([])
   const [menuOpen, setMenuOpen] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -71,29 +73,22 @@ export function GameScreen({ state, onChange, onQuit }: Props) {
     const next = advanceDay(state)
     const docked = arrivals(state, next)
     onChange(next)
+    // Dialogs hold the clock while they are open (see useClock below); time goes on when they close.
     if (next.pendingEvent && !state.pendingEvent) {
-      setRunning(false)
-      clock.reset()
       setSelection({ kind: 'ship', id: next.pendingEvent.shipId })
     }
     if (docked.length && next.settings.manualDocking) {
       setDockQueue((q) => [...q, ...docked.map((s) => s.id)])
-      setRunning(false)
-      clock.reset()
     }
     const reached = next.milestones.filter((m) => !state.milestones.some((o) => o.id === m.id)).map((m) => m.id)
     const closedYear = next.yearReports.length > state.yearReports.length ? next.yearReports[next.yearReports.length - 1].year : null
     if (reached.length || closedYear !== null) {
       if (reached.length) setAwards((a) => [...a, ...reached])
       if (closedYear !== null) setYearShown(closedYear)
-      setRunning(false)
-      clock.reset()
     }
     const idle = newlyIdle(state, next)
     if (idle.length && pauseOnIdle) {
       setIdleQueue((q) => [...q, ...idle.filter((n) => !q.some((m) => m.shipId === n.shipId && m.reason === n.reason))])
-      setRunning(false)
-      clock.reset()
     } else if (idle.length) {
       flash(noticeLines(next, idle).map((l) => l.text).join(' '))
     }
@@ -103,7 +98,6 @@ export function GameScreen({ state, onChange, onQuit }: Props) {
     speed,
     step,
   )
-  const time = state.day + (running ? clock.fraction : 0)
 
   const act = (fn: () => GameState) => {
     try {
@@ -115,9 +109,12 @@ export function GameScreen({ state, onChange, onQuit }: Props) {
 
   const selectedShipId = selection?.kind === 'ship' ? selection.id : null
   const selectedPortId = selection?.kind === 'port' ? selection.id : null
-  const previewFrom = pending ? state.ships.find((s) => s.id === pending.shipId)?.portId : selectedPortId
-  const previewTarget = pending?.to ?? previewTo
-  const preview = previewFrom && previewTarget && previewFrom !== previewTarget ? getRoute(previewFrom, previewTarget) : null
+  const previewShip = pending
+    ? state.ships.find((s) => s.id === pending.shipId)
+    : (state.ships.find((s) => s.id === previewTo?.shipId) ?? null)
+  const previewFrom = pending ? previewShip?.portId : selectedPortId
+  const previewTarget = pending?.to ?? previewTo?.to
+  const preview = previewFrom && previewTarget && previewFrom !== previewTarget ? routeFor(previewFrom, previewTarget, previewShip ? getShipType(previewShip.typeId) : null) : null
   const anyAtSea = state.ships.some((s) => s.voyage)
 
   return (
@@ -135,10 +132,7 @@ export function GameScreen({ state, onChange, onQuit }: Props) {
         <div className="time-controls" role="group" aria-label="Aika">
           <button
             className={running ? '' : 'active'}
-            onClick={() => {
-              setRunning(false)
-              clock.reset()
-            }}
+            onClick={() => setRunning(false)}
             aria-label="Tauko"
             title="Tauko"
           >
@@ -174,7 +168,7 @@ export function GameScreen({ state, onChange, onQuit }: Props) {
                 Vie tallennus tiedostoon
               </button>
               <button onClick={() => fileRef.current?.click()}>Lataa tallennustiedosto…</button>
-              <button onClick={() => setPauseOnIdle((p) => !p)}>
+              <button onClick={() => onChange({ ...state, settings: { ...state.settings, pauseOnIdle: !pauseOnIdle } })}>
                 {pauseOnIdle ? '☑' : '☐'} Pysäytä aika, kun laiva jää odottamaan tai sen satamaan tulee uusia rahteja
               </button>
               <button onClick={() => onChange({ ...state, settings: { ...state.settings, manualDocking: !state.settings.manualDocking } })}>
@@ -189,10 +183,20 @@ export function GameScreen({ state, onChange, onQuit }: Props) {
         </div>
       </header>
 
+      {saveFailed && (
+        <div className="save-warning" role="alert">
+          <strong>Peliä ei voitu tallentaa selaimeen.</strong> Vie tallennus tiedostoon, ettei eteneminen katoa.
+          <button className="small" onClick={() => downloadSave(state)}>
+            Vie tiedostoon
+          </button>
+        </div>
+      )}
+
       <main className="game-main">
         <WorldMap
           ships={state.ships}
-          time={time}
+          day={state.day}
+          clock={clock}
           homePortId={state.homePortId}
           selectedPortId={selectedPortId}
           selectedShipId={selectedShipId}
@@ -227,7 +231,7 @@ export function GameScreen({ state, onChange, onQuit }: Props) {
                 const l = usedListings(state, selection.id).find((x) => x.id === listingId)
                 if (l) setPurchase({ portId: l.portId, typeId: l.typeId, price: l.price, condition: l.condition, listingId: l.id, name: l.name })
               }}
-              onPreview={setPreviewTo}
+              onPreview={(to, shipId) => setPreviewTo(to ? { to, shipId } : null)}
               onHire={(shipId, captainId) => act(() => hireCaptain(state, shipId, captainId))}
               onOrders={setOrdersFor}
             />
@@ -235,7 +239,7 @@ export function GameScreen({ state, onChange, onQuit }: Props) {
             <ShipPanel
               state={state}
               shipId={selection.id}
-              time={time}
+              clock={clock}
               onClose={() => setSelection(null)}
               onSelectPort={(id) => setSelection({ kind: 'port', id })}
               onOrders={setOrdersFor}
@@ -285,7 +289,7 @@ export function GameScreen({ state, onChange, onQuit }: Props) {
               {rootTab === 'finance' && (
                 <FinancePanel state={state} onBorrow={(a) => act(() => borrow(state, a))} onRepay={(a) => act(() => repay(state, a))} onShowYear={setYearShown} />
               )}
-              {rootTab === 'log' && <LogList state={state} limit={80} />}
+              {rootTab === 'log' && <LogList state={state} />}
             </>
           )}
         </aside>
@@ -345,7 +349,7 @@ export function GameScreen({ state, onChange, onQuit }: Props) {
         />
       )}
 
-      {state.pendingEvent && !state.bankrupt && <EventDialog state={state} onChoose={(id) => act(() => resolveEvent(state, id))} />}
+      {state.pendingEvent && !state.bankrupt && <EventDialog state={state} goOn={running} onGoOn={setRunning} onChoose={(id) => act(() => resolveEvent(state, id))} />}
 
       {dockQueue.length > 0 && !state.pendingEvent && (() => {
         const ship = state.ships.find((s) => s.id === dockQueue[0])
@@ -371,6 +375,8 @@ export function GameScreen({ state, onChange, onQuit }: Props) {
         const close = () => setIdleQueue([])
         const show = (portId: string, shipId: string) => {
           setSelection({ kind: 'port', id: portId, shipId })
+          // The player wants to look at the port, so time waits.
+          setRunning(false)
           close()
         }
         if (!items.length) {
@@ -417,6 +423,7 @@ export function GameScreen({ state, onChange, onQuit }: Props) {
             setAwards([])
             setSelection(null)
             setRootTab('goals')
+            setRunning(false)
           }}
         />
       )}
@@ -462,8 +469,12 @@ export function GameScreen({ state, onChange, onQuit }: Props) {
             onChange((await readSaveFile(f)).state)
             setSelection(null)
             setRunning(false)
+            clock.reset()
             setAwards([])
             setYearShown(null)
+            setDockQueue([])
+            setIdleQueue([])
+            setPreviewTo(null)
             flash('Tallennus ladattu.')
           } catch (err) {
             flash((err as Error).message)

@@ -1,5 +1,5 @@
 import { getPort, PORTS } from '../data/ports'
-import { getRoute } from '../data/routes'
+import { routeFor } from '../data/routes'
 import { getShipType } from '../data/shipTypes'
 import { MARKET_WEEK } from './calendar'
 import { fuelForVoyage, voyageEstimate } from './economy'
@@ -52,7 +52,7 @@ export function bestOffer(s: GameState, ship: OwnedShip, orders: ShipOrders): Or
   let best: OrderChoice | null = null
   for (const o of portOffers(s, ship.portId)) {
     if (offerFits(ship, t, o) || !inArea(orders, o.to)) continue
-    if (fuelForVoyage(getRoute(o.from, o.to).nm, t, ship.condition, orders.pace, captainMods(ship)) > t.fuelCapacity) continue
+    if (fuelForVoyage(routeFor(o.from, o.to, t).nm, t, ship.condition, orders.pace, captainMods(ship)) > t.fuelCapacity) continue
     const e = voyageEstimate(s, ship.id, o.to, o, orders.pace)
     const profit = e.profit - Math.round(o.pay * BROKER_FEE)
     if (e.late > 0 || profit <= 0) continue
@@ -69,11 +69,11 @@ function repositionTarget(s: GameState, ship: OwnedShip, orders: ShipOrders): st
   const m = captainMods(ship)
   const inside = inArea(orders, from)
   const options = PORTS.filter(
-    (p) => p.id !== from && portOpen(p, s.day) && inArea(orders, p.id) && fuelForVoyage(getRoute(from, p.id).nm, t, ship.condition, orders.pace, m) <= t.fuelCapacity,
+    (p) => p.id !== from && portOpen(p, s.day) && inArea(orders, p.id) && fuelForVoyage(routeFor(from, p.id, t).nm, t, ship.condition, orders.pace, m) <= t.fuelCapacity,
   )
   if (!options.length) return null
   // Inside the area: try a busy port nearby. Outside: just get back in.
-  const score = (p: (typeof options)[number]) => getRoute(from, p.id).nm / (inside ? p.size * p.size : 1)
+  const score = (p: (typeof options)[number]) => routeFor(from, p.id, t).nm / (inside ? p.size * p.size : 1)
   return options.reduce((a, b) => (score(b) < score(a) ? b : a)).id
 }
 
