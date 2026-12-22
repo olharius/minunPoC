@@ -32,7 +32,7 @@ Pelin sisältö on datatiedostoissa, joten sitä voi laajentaa koskematta pelilo
 - `src/data/shipTypes.ts`: laivatyypit
 - `src/data/cargoTypes.ts`: lastityypit
 - `src/data/canals.ts`: kanavat ja niiden maksut
-- `src/data/routes.json`: satamien väliset merireitit, jotka `npm run routes` laskee Natural Earth -rantaviivoista (`scripts/buildRoutes.ts`)
+- `src/data/routes.json`: satamien väliset merireitit, jotka `npm run routes` laskee Natural Earth -rantaviivoista (`scripts/buildRoutes.ts`); mukana on myös kiertoreitti laivoille, jotka eivät mahdu Panaman kanavaan
 
 Pelisäännöt ovat kansiossa `src/game/`: `economy.ts` (hinnat ja kulut), `market.ts` (rahtitarjoukset), `fleet.ts` (laivakauppa ja korjaukset), `bank.ts` (lainat ja konkurssi) ja `sim.ts` (päivän kulku, lähdöt ja saapumiset).
 

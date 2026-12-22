@@ -21,6 +21,8 @@ export interface ShipType {
   price: number
   /** Year the type first comes on the market; missing = from the start. */
   availableFrom?: number
+  /** Sails round South America or through Suez instead of the Panama Canal. */
+  tooWideForPanama?: boolean
 }
 
 export const SHIP_TYPES: ShipType[] = [
@@ -131,6 +133,7 @@ export const SHIP_TYPES: ShipType[] = [
     fuelCapacity: 7000,
     dailyCost: 21000,
     price: 85_000_000,
+    tooWideForPanama: true,
     availableFrom: 1996,
   },
   {

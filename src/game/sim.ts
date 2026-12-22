@@ -61,6 +61,7 @@ export function depart(state: GameState, shipId: string, to: string, contract: C
   }
   ship.voyage = { from: ship.portId!, to, departDay: s.day, arriveDay: s.day + plan.days, contract }
   if (pace !== 'normal') ship.voyage.pace = pace
+  if (t.tooWideForPanama) ship.voyage.avoidPanama = true
   if (ship.orders) delete ship.orders.waitingSince
   ship.portId = null
   for (const c of plan.canals) {

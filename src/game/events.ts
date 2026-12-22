@@ -1,4 +1,4 @@
-import { getRoute, pointAlong } from '../data/routes'
+import { pointAlong, voyageRoute } from '../data/routes'
 import { getShipType } from '../data/shipTypes'
 import { effectiveFuelPerDay, fuelPrice, latePenalty, paceInfo, sizeFactor } from './economy'
 import { captainMods } from './captains'
@@ -60,7 +60,7 @@ export const PIRATE_ZONES: { name: string; box: [number, number, number, number]
 /** Where the ship is now, [lon, lat]. */
 export function shipPosition(ship: OwnedShip, day: number): [number, number] {
   const v = ship.voyage!
-  return pointAlong(getRoute(v.from, v.to), voyageProgress(v, day))
+  return pointAlong(voyageRoute(v), voyageProgress(v, day))
 }
 
 export function pirateZoneAt([lon, lat]: [number, number]): string | null {

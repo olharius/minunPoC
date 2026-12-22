@@ -1,25 +1,17 @@
-import { geoGraticule10, geoNaturalEarth1, geoPath } from 'd3-geo'
+import { geoGraticule10, geoPath } from 'd3-geo'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { feature } from 'topojson-client'
 import type { GeometryCollection, Topology } from 'topojson-specification'
 import landTopo from 'world-atlas/land-110m.json'
 import { PORTS, type Port } from '../data/ports'
-import { getRoute, pointAlong, remainingPath, type Route } from '../data/routes'
-import type { OwnedShip, VoyageHold } from '../game/types'
-import { activeHold, holdText, voyageProgress } from '../game/voyage'
+import type { Route } from '../data/routes'
+import type { OwnedShip } from '../game/types'
 import { dayOfDate, yearAt } from '../game/calendar'
 import { portOpen } from '../game/timeline'
+import { SeaRoute, SeaShip } from './SeaShips'
+import { MAP_H as H, MAP_W as W, projection } from './projection'
+import type { Clock } from './useClock'
 
-const W = 1000
-const H = 520
-
-const projection = geoNaturalEarth1().fitExtent(
-  [
-    [6, 6],
-    [W - 6, H - 6],
-  ],
-  { type: 'Sphere' },
-)
 const path = geoPath(projection)
 const topo = landTopo as unknown as Topology<{ land: GeometryCollection }>
 const LAND_PATH = path(feature(topo, topo.objects.land)) ?? ''
@@ -40,10 +32,34 @@ interface View {
   w: number
 }
 
+/** Narrowest view when zoomed in, map units. */
+const MIN_W = W / 10
+/** How far from a port or ship a finger may land and still select it, CSS pixels. */
+const TOUCH_REACH = 26
+
+/** The middle of the pointers and, with two, the distance between them. */
+interface Span {
+  x: number
+  y: number
+  dist: number
+}
+
+interface Gesture {
+  from: Span
+  view: View
+  moved: boolean
+}
+
+function spanOf(pointers: Map<number, { x: number; y: number }>): Span {
+  const [a, b] = [...pointers.values()]
+  return b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, dist: Math.hypot(a.x - b.x, a.y - b.y) } : { ...a, dist: 0 }
+}
+
 interface Props {
   ships: OwnedShip[]
-  /** Game time in days, fractional while the clock runs (for smooth movement). */
-  time: number
+  day: number
+  /** Moves the ships between days without re-rendering the map. */
+  clock: Clock
   homePortId: string
   selectedPortId: string | null
   selectedShipId: string | null
@@ -53,22 +69,16 @@ interface Props {
   onSelectShip: (id: string) => void
 }
 
-interface AtSea {
-  ship: OwnedShip
-  route: Route
-  t: number
-  /** Standing still at sea (repairs, pirates). */
-  hold: VoyageHold | null
-}
-
 function lineD(points: [number, number][]): string {
   return path({ type: 'LineString', coordinates: points }) ?? ''
 }
 
-export function WorldMap({ ships, time, homePortId, selectedPortId, selectedShipId, preview, onSelectPort, onSelectShip }: Props) {
+export function WorldMap({ ships, day, clock, homePortId, selectedPortId, selectedShipId, preview, onSelectPort, onSelectShip }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
-  const drag = useRef<{ px: number; py: number; vx: number; vy: number; moved: boolean } | null>(null)
+  // Fingers (or the mouse button) on the map now, in client coordinates.
+  const pointers = useRef(new Map<number, { x: number; y: number }>())
+  const gesture = useRef<Gesture | null>(null)
   // Container size in CSS pixels; the viewBox follows its aspect ratio so the map fills it.
   const [size, setSize] = useState({ w: 1000, h: 520 })
   const aspect = size.h / size.w
@@ -88,7 +98,7 @@ export function WorldMap({ ships, time, homePortId, selectedPortId, selectedShip
   }, [])
 
   const clampView = (v: View, a = aspect): View => {
-    const w = Math.min(W, Math.max(W / 10, v.w))
+    const w = Math.min(W, Math.max(MIN_W, v.w))
     const h = w * a
     const x = Math.min(W - w, Math.max(0, v.x))
     const y = h >= H ? (H - h) / 2 : Math.min(H - h, Math.max(0, v.y))
@@ -113,13 +123,7 @@ export function WorldMap({ ships, time, homePortId, selectedPortId, selectedShip
     return m
   }, [ships])
 
-  const atSea: AtSea[] = ships
-    .filter((s) => s.voyage)
-    .map((ship) => {
-      const v = ship.voyage!
-      const route = getRoute(v.from, v.to)
-      return { ship, route, t: voyageProgress(v, time), hold: activeHold(v, time) }
-    })
+  const atSea = ships.filter((s) => s.voyage)
 
   const zoomAt = (factor: number, cx = v.x + v.w / 2, cy = v.y + vh / 2) => {
     const w = v.w / factor
@@ -131,7 +135,37 @@ export function WorldMap({ ships, time, homePortId, selectedPortId, selectedShip
     return [v.x + ((clientX - r.left) / r.width) * v.w, v.y + ((clientY - r.top) / r.height) * vh]
   }
 
-  const year = yearAt(time)
+  /** Begin a drag or a pinch from where the pointers and the map are now. */
+  const startGesture = (moved: boolean) => {
+    gesture.current = pointers.current.size ? { from: spanOf(pointers.current), view: pendingPan.current ?? v, moved } : null
+  }
+
+  const releasePointer = (id: number) => {
+    pointers.current.delete(id)
+    // Lifting one finger of a pinch goes on as a drag, never as a tap.
+    startGesture(true)
+  }
+
+  /** Select what was clicked, or with a finger the nearest port or ship within reach. */
+  const tap = (e: React.PointerEvent) => {
+    const hit = (e.target as Element).closest<SVGGElement>('[data-port],[data-ship]')
+    let best = hit && { port: hit.dataset.port, ship: hit.dataset.ship }
+    if (e.pointerType !== 'mouse') {
+      let nearest = TOUCH_REACH
+      for (const el of svgRef.current!.querySelectorAll<SVGGElement>('[data-port],[data-ship]')) {
+        const r = el.querySelector('.hit')!.getBoundingClientRect()
+        const d = Math.hypot(r.left + r.width / 2 - e.clientX, r.top + r.height / 2 - e.clientY)
+        if (d < nearest) {
+          nearest = d
+          best = { port: el.dataset.port, ship: el.dataset.ship }
+        }
+      }
+    }
+    if (best?.ship) onSelectShip(best.ship)
+    else onSelectPort(best?.port ?? null)
+  }
+
+  const year = yearAt(day)
   const visiblePorts = useMemo(() => PORTS.filter((p) => portOpen(p, dayOfDate(year))), [year])
 
   // Greedy label placement: important ports first, skip labels that would overlap.
@@ -164,20 +198,34 @@ export function WorldMap({ ships, time, homePortId, selectedPortId, selectedShip
           zoomAt(e.deltaY < 0 ? 1.25 : 0.8, cx, cy)
         }}
         onPointerDown={(e) => {
-          drag.current = { px: e.clientX, py: e.clientY, vx: v.x, vy: v.y, moved: false }
+          pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+          startGesture(pointers.current.size > 1)
         }}
         onPointerMove={(e) => {
-          const d = drag.current
-          if (!d) return
-          const dx = e.clientX - d.px
-          const dy = e.clientY - d.py
-          if (!d.moved && Math.hypot(dx, dy) < 4) return
-          if (!d.moved) {
-            d.moved = true
-            ;(e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId)
+          const p = pointers.current.get(e.pointerId)
+          const g = gesture.current
+          if (!p || !g) return
+          // The mouse button was let go outside the map.
+          if (!e.buttons) return releasePointer(e.pointerId)
+          p.x = e.clientX
+          p.y = e.clientY
+          const now = spanOf(pointers.current)
+          if (!g.moved) {
+            if (Math.hypot(now.x - g.from.x, now.y - g.from.y) < 4) return
+            g.moved = true
           }
-          // At most one map update per screen frame, however often the mouse reports.
-          pendingPan.current = clampView({ w: v.w, x: d.vx - dx / k, y: d.vy - dy / k })
+          const svg = svgRef.current!
+          if (!svg.hasPointerCapture(e.pointerId)) svg.setPointerCapture(e.pointerId)
+          // The map point under the fingers' middle stays there while they move and spread.
+          const r = svg.getBoundingClientRect()
+          const w = Math.min(W, Math.max(MIN_W, now.dist && g.from.dist ? (g.view.w * g.from.dist) / now.dist : g.view.w))
+          const at = (c: number, start: number, size: number) => (c - start) / size
+          // At most one map update per screen frame, however often the pointer reports.
+          pendingPan.current = clampView({
+            w,
+            x: g.view.x + at(g.from.x, r.left, r.width) * g.view.w - at(now.x, r.left, r.width) * w,
+            y: g.view.y + (at(g.from.y, r.top, r.height) * g.view.w - at(now.y, r.top, r.height) * w) * aspect,
+          })
           if (!panFrame.current)
             panFrame.current = requestAnimationFrame(() => {
               panFrame.current = 0
@@ -186,20 +234,17 @@ export function WorldMap({ ships, time, homePortId, selectedPortId, selectedShip
             })
         }}
         onPointerUp={(e) => {
-          const d = drag.current
-          drag.current = null
-          if (d && !d.moved && e.target === e.currentTarget) onSelectPort(null)
+          if (!pointers.current.has(e.pointerId)) return
+          const moved = gesture.current?.moved ?? true
+          releasePointer(e.pointerId)
+          if (!moved) tap(e)
         }}
+        onPointerCancel={(e) => releasePointer(e.pointerId)}
       >
         <BaseMap />
 
-        {atSea.map(({ ship, route, t }) => (
-          <path
-            key={`r-${ship.id}`}
-            d={lineD(remainingPath(route, t))}
-            className={`route${ship.id === selectedShipId ? ' selected' : ''}`}
-            pointerEvents="none"
-          />
+        {atSea.map((ship) => (
+          <SeaRoute key={ship.id} voyage={ship.voyage!} selected={ship.id === selectedShipId} k={k} day={day} clock={clock} />
         ))}
         {preview && <path d={lineD(preview.path)} className="route preview" pointerEvents="none" />}
 
@@ -215,12 +260,6 @@ export function WorldMap({ ships, time, homePortId, selectedPortId, selectedShip
               data-port={p.id}
               className={`port${selected ? ' selected' : ''}${p.id === homePortId ? ' home' : ''}`}
               transform={`translate(${x},${y})`}
-              onPointerUp={(e) => {
-                if (drag.current?.moved) return
-                e.stopPropagation()
-                drag.current = null
-                onSelectPort(p.id)
-              }}
             >
               <circle r={Math.max(r * 1.8, 9 / k)} className="hit" />
               {selected && <circle r={r * 2.2} className="ring" />}
@@ -235,45 +274,9 @@ export function WorldMap({ ships, time, homePortId, selectedPortId, selectedShip
           )
         })}
 
-        {atSea.map(({ ship, route, t, hold }) => {
-          const [x, y] = projection(pointAlong(route, t)) ?? [0, 0]
-          const [ax] = projection(pointAlong(route, Math.min(1, t + 0.02))) ?? [0, 0]
-          const [bx] = projection(pointAlong(route, Math.max(0, t - 0.02))) ?? [0, 0]
-          const west = ax < bx
-          const sc = 1.5 / k
-          return (
-            <g
-              key={`s-${ship.id}`}
-              data-ship={ship.id}
-              className={`sea-ship${ship.id === selectedShipId ? ' selected' : ''}${hold ? ' held' : ''}`}
-              transform={`translate(${x},${y})`}
-              onPointerUp={(e) => {
-                if (drag.current?.moved) return
-                e.stopPropagation()
-                drag.current = null
-                onSelectShip(ship.id)
-              }}
-            >
-              <circle r={12 / k} className="hit" />
-              {ship.id === selectedShipId && <circle r={11 / k} className="ring" />}
-              <g transform={`scale(${west ? -sc : sc},${sc}) translate(-8,-6)`}>
-                {!hold && <path d="M-6 7 Q-2 6 0 7.5" className="wake" />}
-                <path d="M0 4 L16 4 L13.5 8 L2 8 Z" className="hull" />
-                <rect x="10" y="0" width="4" height="4" className="bridge" />
-                <rect x="3" y="1.5" width="6" height="2.5" className={ship.voyage?.contract ? 'cargo' : 'cargo empty'} />
-              </g>
-              {hold && (
-                <g transform={`translate(0,${-14 / k}) scale(${1 / k})`} className="hold-badge">
-                  <title>{holdText(hold, time)}</title>
-                  <rect x={-17} y={-9} width={34} height={14} rx={7} />
-                  <text y={2} textAnchor="middle">
-                    {hold.reason === 'pirates' ? '☠' : hold.reason === 'rescue' ? '🛟' : hold.reason === 'ice' ? '🧊' : '🔧'} {Math.max(1, Math.ceil(hold.until - time))}
-                  </text>
-                </g>
-              )}
-            </g>
-          )
-        })}
+        {atSea.map((ship) => (
+          <SeaShip key={ship.id} ship={ship} selected={ship.id === selectedShipId} k={k} day={day} clock={clock} />
+        ))}
       </svg>
       <div className="map-controls">
         <button onClick={() => zoomAt(1.5)} aria-label="Lähennä">

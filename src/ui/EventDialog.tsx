@@ -10,10 +10,13 @@ import { PixelArt } from './PixelArt'
 interface Props {
   state: GameState
   onChoose: (optionId: string) => void
+  /** Does time go on after the choice? */
+  goOn: boolean
+  onGoOn: (goOn: boolean) => void
 }
 
 /** A decision at sea, with the ship's job and what each choice means for its schedule. */
-export function EventDialog({ state, onChoose }: Props) {
+export function EventDialog({ state, onChoose, goOn, onGoOn }: Props) {
   const ev = state.pendingEvent!
   const look = eventOutlook(state)
   const dateOf = (day: number) => fmtDay(state, day)
@@ -92,6 +95,9 @@ export function EventDialog({ state, onChoose }: Props) {
             )
           })}
         </div>
+        <label className="check">
+          <input type="checkbox" checked={goOn} onChange={(e) => onGoOn(e.target.checked)} /> Aika jatkuu valinnan jälkeen
+        </label>
       </div>
     </div>
   )

@@ -1,6 +1,6 @@
 import { CARGO_TYPES, type CargoType } from '../data/cargoTypes'
 import { getPort, type Port } from '../data/ports'
-import { getRoute } from '../data/routes'
+import { getRoute, routeFor } from '../data/routes'
 import type { CargoClass, ShipType } from '../data/shipTypes'
 import { tradeOf } from '../data/trade'
 import { MARKET_WEEK, monthOf } from './calendar'
@@ -165,7 +165,7 @@ export function offerFits(ship: OwnedShip, t: ShipType, o: Contract): string | n
   if (!canLoad(t, getCargo(o.cargoId))) return 'Väärä laivatyyppi'
   if (o.tonnes > t.capacity) return 'Ei mahdu'
   if (ship.voyage) return 'Laiva on merellä'
-  if (!inRange(t, getRoute(o.from, o.to).nm, ship.condition)) return 'Liian pitkä matka'
+  if (!inRange(t, routeFor(o.from, o.to, t).nm, ship.condition)) return 'Liian pitkä matka'
   if (ship.dockUntil !== null) return 'Laiva on telakalla'
   return null
 }

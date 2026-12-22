@@ -163,6 +163,10 @@ input, select {
 .plain { margin: 0; padding-left: 1.1rem; }
 
 .savebar { font-size: 0.75rem; color: rgba(243, 234, 214, 0.6); padding: 4px 16px; background: var(--bg); }
+.save-warning { background: #fbe3d6; border-left: 4px solid #b3261e; padding: 8px 12px; font-size: 0.88rem; }
+.save-warning button { margin-left: 8px; }
+.start-card .save-warning { border-radius: 6px; margin-bottom: 12px; }
+.start-card .save-warning button { display: block; margin: 8px 0 0; }
 .toast {
   position: fixed;
   left: 50%;

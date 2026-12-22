@@ -1,6 +1,6 @@
 import { getCanal } from '../data/canals'
 import { getPort, PORTS } from '../data/ports'
-import { getRoute } from '../data/routes'
+import { routeFor } from '../data/routes'
 import { getShipType, type ShipType } from '../data/shipTypes'
 import { portOnStrike } from './news'
 import { hashString, rng } from './rng'
@@ -131,7 +131,7 @@ export function planVoyage(state: GameState, shipId: string, to: string, pace: P
   const ship = state.ships.find((s) => s.id === shipId)
   if (!ship?.portId) throw new Error('Laiva ei ole satamassa.')
   const t = getShipType(ship.typeId)
-  const route = getRoute(ship.portId, to)
+  const route = routeFor(ship.portId, to, t)
   const m = captainMods(ship)
   const days = sailingDays(route.nm, t, ship.condition, pace, m)
   const arriveInDays = Math.max(1, Math.ceil(days))
@@ -164,7 +164,7 @@ export function voyageFuelValue(state: GameState, shipId: string, to: string, pa
   if (!ship.portId) throw new Error('Laiva ei ole satamassa.')
   const t = getShipType(ship.typeId)
   const m = captainMods(ship)
-  const days = sailingDays(getRoute(ship.portId, to).nm, t, ship.condition, pace, m)
+  const days = sailingDays(routeFor(ship.portId, to, t).nm, t, ship.condition, pace, m)
   return Math.round(days * effectiveFuelPerDay(t, ship.condition, pace, m) * fuelPrice(state, ship.portId))
 }
 

@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PORTS } from '../data/ports'
 import { getShipType, SHIP_TYPES } from '../data/shipTypes'
 import { distanceNm } from './geo'
 import { currentDate, newGame } from './newGame'
-import { parseSave, toSaveFile } from './save'
+import { loadFromBrowser, parseSave, saveToBrowser, toSaveFile } from './save'
 
 describe('save files', () => {
   it('round-trips a new game', () => {
@@ -32,6 +32,48 @@ describe('save files', () => {
   it('rejects saves from a newer version', () => {
     const f = { ...toSaveFile(newGame('A', 'helsinki', 'B')), version: 999 }
     expect(() => parseSave(JSON.stringify(f))).toThrow('uudemmalla')
+  })
+})
+
+describe('browser storage', () => {
+  const fake = (full = false) => {
+    const data = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        if (full) throw new Error('QuotaExceededError')
+        data.set(k, v)
+      },
+    })
+    return data
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('tells when saving fails', () => {
+    const g = newGame('A', 'helsinki', 'B')
+    fake()
+    expect(saveToBrowser(g)).toBe(true)
+    expect(loadFromBrowser().save?.state).toEqual(g)
+    fake(true)
+    expect(saveToBrowser(g)).toBe(false)
+  })
+
+  it('keeps a copy of a save it cannot read before a new game replaces it', () => {
+    const data = fake()
+    expect(loadFromBrowser()).toEqual({ save: null, unreadable: null })
+    const newer = JSON.stringify({ ...toSaveFile(newGame('A', 'helsinki', 'B')), version: 999 })
+    data.set('minunpoc.autosave', newer)
+    const r = loadFromBrowser()
+    expect(r.save).toBeNull()
+    expect(r.unreadable).toMatchObject({ text: newer, reason: expect.stringContaining('uudemmalla') })
+    saveToBrowser(newGame('Uusi', 'helsinki', 'C'))
+    expect([...data.values()]).toContain(newer)
+  })
+
+  it('calls a save with missing parts damaged', () => {
+    const f = JSON.parse(JSON.stringify(toSaveFile(newGame('A', 'helsinki', 'B'))))
+    delete f.state.settings
+    expect(() => parseSave(JSON.stringify(f))).toThrow('vioittunut')
   })
 })
 
