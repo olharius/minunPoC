@@ -61,6 +61,7 @@ export function EventDialog({ state, onChoose, goOn, onGoOn }: Props) {
                     ? ` (myöhässä ${Math.ceil(v.arriveDay) - c.deadlineDay} pv)`
                     : ` (${c.deadlineDay - Math.ceil(v.arriveDay)} pv pelivaraa)`}
                 </div>
+                {v.extras && <div>Mukana lisäksi {v.extras.length} täydennyserää</div>}
                 <div className="muted">Sopimussakko {fmtMoney(penaltyPerDay(c))} / myöhästymispäivä</div>
               </>
             ) : (

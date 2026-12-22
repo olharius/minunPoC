@@ -21,6 +21,8 @@ export interface Era {
   all?: number
   /** Multiplier on bunker prices. */
   fuel?: number
+  /** Extra multiplier on bunker prices in ports of these regions. */
+  fuelRegions?: Record<string, number>
 }
 
 // Loosely after the real world, in our own words.
@@ -76,6 +78,58 @@ export const ERAS: Era[] = [
     all: 0.7,
     fuel: 0.75,
   },
+  {
+    id: 'overcapacity',
+    from: [2011, 1],
+    to: [2014, 9],
+    title: 'Liikaa laivoja',
+    text: 'Buumin aikana tilatut laivat valmistuvat yhtä aikaa. Rahdit ovat halpoja ja öljy kallista.',
+    all: 0.88,
+    fuel: 1.3,
+  },
+  {
+    id: 'oil-glut',
+    from: [2014, 9],
+    to: [2016, 12],
+    title: 'Öljyn hinta romahtaa',
+    text: 'Öljyä tuotetaan liikaa. Polttoaine halpenee, ja säiliölaivoille riittää töitä.',
+    cargo: { 'crude-oil': 1.25, diesel: 1.15 },
+    fuel: 0.7,
+  },
+  {
+    id: 'pandemic',
+    from: [2020, 2],
+    to: [2020, 9],
+    title: 'Pandemia pysäyttää maailman',
+    text: 'Tehtaat ja satamat hiljenevät. Rahtien hinnat putoavat, ja polttoaine on halpaa.',
+    all: 0.75,
+    fuel: 0.7,
+  },
+  {
+    id: 'box-boom',
+    from: [2020, 10],
+    to: [2022, 8],
+    title: 'Konttipula',
+    text: 'Verkkokauppa kasvaa ja satamat ruuhkautuvat. Konttirahdit ovat kalliimpia kuin koskaan.',
+    cargo: { containers: 1.6, 'general-goods': 1.25, machinery: 1.15 },
+  },
+  {
+    id: 'energy-crisis',
+    from: [2022, 3],
+    to: [2023, 6],
+    title: 'Energiakriisi',
+    text: 'Energian hinta nousee jyrkästi. Hiilen, polttoaineiden ja viljan kuljetuksista maksetaan enemmän.',
+    cargo: { coal: 1.25, diesel: 1.25, 'crude-oil': 1.2, grain: 1.2 },
+    fuel: 1.4,
+  },
+  {
+    id: 'emissions',
+    from: [2024, 1],
+    to: [2100, 1],
+    title: 'Päästömaksut Euroopassa',
+    text: 'Euroopassa tankattu polttoaine maksaa 25 % enemmän päästömaksujen takia. Säästeliäs laiva tai tankkaus muualla maksaa itsensä takaisin.',
+    fuelRegions: { 'Pohjois-Eurooppa': 1.25, Välimeri: 1.25 },
+  },
 ]
 
 const eraRange = (e: Era) => [dayOfDate(...e.from), dayOfDate(...e.to)] as const
@@ -93,8 +147,10 @@ export function eraPayFactor(day: number, cargoId: string, fromPortId: string): 
   return activeEras(day).reduce((f, e) => f * (e.all ?? 1) * (e.cargo?.[cargoId] ?? 1) * (e.regions?.[region] ?? 1), 1)
 }
 
-export function eraFuelFactor(day: number): number {
-  return activeEras(day).reduce((f, e) => f * (e.fuel ?? 1), 1)
+/** Bunker price multiplier; with a port, its region's own charges too. */
+export function eraFuelFactor(day: number, portId?: string): number {
+  const region = portId && getPort(portId).region
+  return activeEras(day).reduce((f, e) => f * (e.fuel ?? 1) * ((region && e.fuelRegions?.[region]) || 1), 1)
 }
 
 export function portOpen(p: Pick<Port, 'openFrom'>, day: number): boolean {

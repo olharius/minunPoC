@@ -3,7 +3,7 @@ import { PORTS } from '../data/ports'
 import { getShipType } from '../data/shipTypes'
 import { dayOfDate, yearAt } from './calendar'
 import { iceSeason, MEDEVAC_COST, resolveEvent } from './events'
-import { buyNewShip } from './fleet'
+import { orderShip } from './fleet'
 import { portOffers } from './market'
 import { newGame } from './newGame'
 import { advanceDay, depart } from './sim'
@@ -39,7 +39,7 @@ describe('timeline', () => {
 
   it('brings new ship types to the yards', () => {
     expect(availableShipTypes(0).map((t) => t.id)).not.toContain('post-panamax-container')
-    expect(() => buyNewShip({ ...game(), money: 1e9 }, 'hongkong', 'post-panamax-container', 'Iso')).toThrow('vielä')
+    expect(() => orderShip({ ...game(), money: 1e9 }, 'hongkong', 'post-panamax-container', 'Iso')).toThrow('vielä')
     expect(availableShipTypes(dayOfDate(1996, 1)).map((t) => t.id)).toContain('post-panamax-container')
     expect(getShipType('eco-coaster').availableFrom).toBe(2004)
   })

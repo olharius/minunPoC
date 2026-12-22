@@ -75,7 +75,7 @@ export function SeaRoute({ voyage, selected, k, day, clock }: SeaRouteProps) {
   return <path ref={line} className={`route${selected ? ' selected' : ''}`} pointerEvents="none" />
 }
 
-const HOLD_ICON: Record<string, string> = { pirates: '☠', rescue: '🛟', ice: '🧊' }
+const HOLD_ICON: Record<string, string> = { pirates: '☠', rescue: '🛟', ice: '🧊', loading: '📦' }
 
 interface SeaShipProps {
   ship: OwnedShip

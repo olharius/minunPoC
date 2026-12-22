@@ -1,5 +1,7 @@
 import { getPort } from '../data/ports'
 import { getShipType } from '../data/shipTypes'
+import { ageCostFactor, shipAge } from './aging'
+import { upgradeEffects } from './upgrades'
 import { monthOf } from './calendar'
 import { fmtMoney } from './format'
 import { hashString, rng } from './rng'
@@ -46,8 +48,14 @@ export interface ShipMods {
 
 export const NO_MODS: ShipMods = { speed: 1, fuel: 1, wear: 1, engine: 1, storm: 1, hijack: 1, payBonus: 0 }
 
-export function captainMods(ship: Pick<OwnedShip, 'captain'>): ShipMods {
-  const c = ship.captain
+/** What the captain and the ship's own improvements do together. */
+export function captainMods(ship: Pick<OwnedShip, 'captain' | 'upgrades'>): ShipMods {
+  const m = traitMods(ship.captain)
+  const u = upgradeEffects(ship)
+  return { ...m, fuel: m.fuel * u.fuel, storm: m.storm * u.storm }
+}
+
+function traitMods(c: Captain | undefined): ShipMods {
   if (!c) return NO_MODS
   const L = c.level
   switch (c.trait) {
@@ -146,6 +154,7 @@ export function xpToNext(c: Captain): number | null {
   return c.level >= MAX_LEVEL ? null : LEVEL_XP[c.level] - c.xp
 }
 
-export function shipDailyCost(ship: OwnedShip): number {
-  return getShipType(ship.typeId).dailyCost + (ship.captain ? captainWage(ship.captain) : 0)
+/** Crew, insurance and upkeep per day; an old ship costs more to keep. */
+export function shipDailyCost(ship: OwnedShip, day: number): number {
+  return Math.round(getShipType(ship.typeId).dailyCost * ageCostFactor(shipAge(ship, day))) + (ship.captain ? captainWage(ship.captain) : 0)
 }

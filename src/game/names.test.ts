@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buyNewShip, buyUsedShip, usedListings } from './fleet'
+import { orderShip, buyUsedShip, usedListings } from './fleet'
 import { dedupeShipNames, nameKey, splitName, suggestName, toRoman, uniqueName } from './names'
 import { newGame } from './newGame'
 import { parseSave, toSaveFile } from './save'
@@ -37,9 +37,11 @@ describe('ship names', () => {
 
   it('refuses to buy a ship with a name already in the fleet', () => {
     const g = { ...newGame('Testi Oy', 'rotterdam', 'Aallotar'), money: 1e9 }
-    expect(() => buyNewShip(g, 'rotterdam', g.ships[0].typeId, 'AALLOTAR')).toThrow('jo laiva')
-    const after = buyNewShip(g, 'rotterdam', g.ships[0].typeId, 'Aallotar II')
-    expect(after.ships.map((s) => s.name)).toEqual(['Aallotar', 'Aallotar II'])
+    expect(() => orderShip(g, 'rotterdam', g.ships[0].typeId, 'AALLOTAR')).toThrow('jo laiva')
+    const after = orderShip(g, 'rotterdam', g.ships[0].typeId, 'Aallotar II')
+    expect(after.newbuilds.map((n) => n.name)).toEqual(['Aallotar II'])
+    // The name is reserved while the ship is being built.
+    expect(() => orderShip(after, 'rotterdam', g.ships[0].typeId, 'aallotar ii')).toThrow('jo laiva')
   })
 
   it('suggests unique names for used ships', () => {

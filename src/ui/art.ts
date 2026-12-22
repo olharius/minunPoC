@@ -23,8 +23,12 @@ const url = (folder: string, id: string) => `${import.meta.env.BASE_URL}art/${fo
 /** Start-screen backgrounds, wide (480×270) and tall (270×480). */
 export const TITLE_ART = { wide: url('title', 'title-wide'), tall: url('title', 'title-tall') }
 
+/** Newer ships borrow the picture of their closest relative until they get their own. */
+const RELATIVE: Record<string, string> = { 'eco-feeder': 'feeder', 'eco-tanker': 'aframax', 'mega-container': 'post-panamax-container' }
+
 export function shipArt(typeId: string): string | null {
-  return SHIPS.has(typeId) ? url('ships', typeId) : null
+  const id = SHIPS.has(typeId) ? typeId : RELATIVE[typeId]
+  return id ? url('ships', id) : null
 }
 
 export function eventArt(kind: string): string | null {

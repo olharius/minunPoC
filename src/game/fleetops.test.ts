@@ -3,7 +3,7 @@ import { getPort } from '../data/ports'
 import { captainCandidates, captainMods, hireCaptain, LEVEL_XP, shipDailyCost } from './captains'
 import { planVoyage } from './economy'
 import { newGame } from './newGame'
-import { bestOffer, setOrders } from './orders'
+import { brokerOffer, setOrders } from './orders'
 import { advanceDay, depart, newlyIdle } from './sim'
 import type { Captain, GameState, ShipOrders } from './types'
 
@@ -14,7 +14,7 @@ const cap = (trait: Captain['trait'], level = 1): Captain => ({ id: 'c', name: '
 describe('standing orders', () => {
   it('takes the best paying offer at once', () => {
     const s = game()
-    const best = bestOffer(s, s.ships[0], WORLD)!
+    const best = brokerOffer(s, s.ships[0], WORLD)!
     expect(best.profit).toBeGreaterThan(0)
     const after = setOrders(s, 's1', WORLD)
     expect(after.ships[0].voyage?.contract?.id).toBe(best.contract.id)
@@ -66,7 +66,7 @@ describe('captains', () => {
     expect(after.ships[0].captain?.id).toBe(list[0].id)
     expect(after.money).toBeLessThan(s.money)
     expect(captainCandidates(after, 'rotterdam').map((c) => c.id)).not.toContain(list[0].id)
-    expect(shipDailyCost(after.ships[0])).toBeGreaterThan(shipDailyCost(s.ships[0]))
+    expect(shipDailyCost(after.ships[0], 0)).toBeGreaterThan(shipDailyCost(s.ships[0], 0))
     expect(captainCandidates(s, 'mombasa')).toEqual([])
   })
 

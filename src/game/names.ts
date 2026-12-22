@@ -55,7 +55,8 @@ export function nameKey(name: string): string {
 }
 
 export function fleetNameKeys(state: GameState, exceptShipId?: string): Set<string> {
-  return new Set(state.ships.filter((s) => s.id !== exceptShipId).map((s) => nameKey(s.name)))
+  // Ships being built have their names already.
+  return new Set([...state.ships, ...state.newbuilds].filter((s) => s.id !== exceptShipId).map((s) => nameKey(s.name)))
 }
 
 export function isNameTaken(state: GameState, name: string, exceptShipId?: string): boolean {

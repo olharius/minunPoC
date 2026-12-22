@@ -1,12 +1,15 @@
 import { useRef } from 'react'
 import { getPort } from '../../data/ports'
-import { getShipType } from '../../data/shipTypes'
 import { fmtDay, fmtMoney, fmtNum } from '../../game/format'
 import { latePenalty, penaltyPerDay } from '../../game/economy'
 import { getCargo } from '../../game/market'
 import type { GameState, Voyage } from '../../game/types'
 import { activeHold, holdText, voyageProgress } from '../../game/voyage'
+import { builtYear, maxCondition, OLD_SHIP_AGE, shipAge } from '../../game/aging'
 import { shipDailyCost } from '../../game/captains'
+import { captainMods } from '../../game/captains'
+import { tonnesOf } from '../../game/topups'
+import { typeOf, UPGRADES } from '../../game/upgrades'
 import { CaptainInfo } from './CaptainInfo'
 import { shipArt } from '../art'
 import { PixelArt } from '../PixelArt'
@@ -19,14 +22,16 @@ interface Props {
   onClose: () => void
   onSelectPort: (id: string) => void
   onOrders: (shipId: string) => void
+  onRename: (shipId: string) => void
   onDismissCaptain: (shipId: string) => void
 }
 
-export function ShipPanel({ state, shipId, clock, onClose, onSelectPort, onOrders, onDismissCaptain }: Props) {
+export function ShipPanel({ state, shipId, clock, onClose, onSelectPort, onOrders, onRename, onDismissCaptain }: Props) {
   const ship = state.ships.find((s) => s.id === shipId)
   if (!ship) return null
-  const t = getShipType(ship.typeId)
+  const t = typeOf(ship)
   const v = ship.voyage
+  const line = state.lines.find((l) => l.id === ship.orders?.lineId)
   const dateOf = (day: number) => fmtDay(state, day)
   const hold = v ? activeHold(v, state.day) : null
 
@@ -46,6 +51,9 @@ export function ShipPanel({ state, shipId, clock, onClose, onSelectPort, onOrder
         <button className="small" onClick={() => onOrders(ship.id)}>
           🤖 {ship.orders ? 'Muuta automaattiohjausta…' : 'Automaattiohjaus…'}
         </button>
+        <button className="small" onClick={() => onRename(ship.id)}>
+          Nimeä uudelleen
+        </button>
         {ship.captain && (
           <button className="small" onClick={() => onDismissCaptain(ship.id)}>
             Erota kapteeni
@@ -55,7 +63,7 @@ export function ShipPanel({ state, shipId, clock, onClose, onSelectPort, onOrder
       {ship.orders && (
         <p className="status">
           <span className="badge auto">Automaatti</span>
-          {ship.orders.regions.length ? ship.orders.regions.join(', ') : 'Koko maailma'}
+          {line ? `Linja: ${line.customer}` : ship.orders.regions.length ? ship.orders.regions.join(', ') : 'Koko maailma'}
         </p>
       )}
 
@@ -70,7 +78,7 @@ export function ShipPanel({ state, shipId, clock, onClose, onSelectPort, onOrder
               {getPort(v.to).name}
             </button>
           </div>
-          {hold && <div className="hold-note">{hold.reason === 'pirates' ? '☠' : hold.reason === 'rescue' ? '🛟' : hold.reason === 'ice' ? '🧊' : '🔧'} {holdText(hold, state.day)}</div>}
+          {hold && <div className="hold-note">{hold.reason === 'loading' ? '📦' : hold.reason === 'pirates' ? '☠' : hold.reason === 'rescue' ? '🛟' : hold.reason === 'ice' ? '🧊' : '🔧'} {holdText(hold, state.day)}</div>}
           <VoyageBar voyage={v} day={state.day} clock={clock} />
           <dl className="facts">
             <dt>Lähti</dt>
@@ -83,6 +91,14 @@ export function ShipPanel({ state, shipId, clock, onClose, onSelectPort, onOrder
                 <dd>
                   {fmtNum(v.contract.tonnes)} t {getCargo(v.contract.cargoId).name.toLowerCase()}
                 </dd>
+                {v.extras && (
+                  <>
+                    <dt>Täydennys</dt>
+                    <dd>
+                      {fmtNum(tonnesOf(v.extras))} t, {fmtMoney(v.extras.reduce((sum, c) => sum + c.pay, 0))}
+                    </dd>
+                  </>
+                )}
                 <dt>Rahti</dt>
                 <dd>{fmtMoney(v.contract.pay)}</dd>
                 <dt>Määräaika</dt>
@@ -120,6 +136,10 @@ export function ShipPanel({ state, shipId, clock, onClose, onSelectPort, onOrder
 
       <h3>Tekniset tiedot</h3>
       <dl className="facts">
+        <dt>Rakennettu</dt>
+        <dd>
+          {builtYear(ship)} ({fmtNum(Math.floor(shipAge(ship, state.day)))} v)
+        </dd>
         <dt>Lastitila</dt>
         <dd>{fmtNum(t.capacity)} t</dd>
         <dt>Nopeus</dt>
@@ -129,12 +149,21 @@ export function ShipPanel({ state, shipId, clock, onClose, onSelectPort, onOrder
           {fmtNum(ship.fuel)} / {fmtNum(t.fuelCapacity)} t
         </dd>
         <dt>Kulutus</dt>
-        <dd>{t.fuelPerDay} t/päivä</dd>
+        <dd>{(t.fuelPerDay * captainMods(ship).fuel).toLocaleString('fi-FI', { maximumFractionDigits: 1 })} t/päivä</dd>
         <dt>Päiväkulut</dt>
-        <dd>{fmtMoney(shipDailyCost(ship))}</dd>
+        <dd>{fmtMoney(shipDailyCost(ship, state.day))}</dd>
+        <dt>Tulos</dt>
+        <dd className={(ship.profit ?? 0) < 0 ? 'neg' : 'pos'}>{fmtMoney(Math.round(ship.profit ?? 0))}</dd>
+        <dt>Parannukset</dt>
+        <dd>{ship.upgrades?.length ? UPGRADES.filter((u) => ship.upgrades!.includes(u.id)).map((u) => u.name.toLowerCase()).join(', ') : '–'}</dd>
         <dt>Kunto</dt>
         <dd>{Math.round(ship.condition)} %</dd>
       </dl>
+      {shipAge(ship, state.day) >= OLD_SHIP_AGE && (
+        <p className="hint">
+          Laiva on vanha: kulut kasvavat vuosi vuodelta, ja telakka saa sen kunnon enää {maxCondition(ship, state.day)} prosenttiin. Harkitse uuden ostamista.
+        </p>
+      )}
     </div>
   )
 }

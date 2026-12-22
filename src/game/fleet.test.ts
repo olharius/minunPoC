@@ -3,7 +3,7 @@ import { PORTS } from '../data/ports'
 import { getShipType } from '../data/shipTypes'
 import { borrow, creditAvailable, creditLimit, monthlyInterest, repay } from './bank'
 import { planVoyage } from './economy'
-import { buyNewShip, buyUsedShip, fleetValue, repairQuote, sellShip, shipValue, startRepair, usedListings } from './fleet'
+import { addShip, buildDays, buyUsedShip, fleetValue, netWorth, orderShip, repairQuote, sellShip, shipValue, startRepair, usedListings } from './fleet'
 import { newGame } from './newGame'
 import { parseSave } from './save'
 import { advanceDay, depart } from './sim'
@@ -16,16 +16,23 @@ const days = (s: GameState, n: number) => {
 }
 
 describe('shipyard', () => {
-  it('buys a new ship when there is cash, and refuses without', () => {
-    expect(() => buyNewShip(game(), 'rotterdam', 'mpp', 'Uusi')).toThrow('Kassa ei riitä')
-    const s = buyNewShip({ ...game(), money: 20_000_000 }, 'rotterdam', 'mpp', 'Uusi')
-    expect(s.ships).toHaveLength(2)
-    expect(s.ships[1]).toMatchObject({ name: 'Uusi', typeId: 'mpp', portId: 'rotterdam', condition: 100 })
+  it('orders a new ship when there is cash, and refuses without', () => {
+    expect(() => orderShip(game(), 'rotterdam', 'mpp', 'Uusi')).toThrow('Kassa ei riitä')
+    const rich = { ...game(), money: 20_000_000 }
+    const s = orderShip(rich, 'rotterdam', 'mpp', 'Uusi')
     expect(s.money).toBe(20_000_000 - getShipType('mpp').price)
+    expect(s.ships).toHaveLength(1)
+    // An ordered ship counts as a new ship would at resale.
+    expect(netWorth(rich) - netWorth(s)).toBe(getShipType('mpp').price * 0.2)
+    const wait = buildDays(getShipType('mpp'))
+    expect(days(s, wait - 1).ships).toHaveLength(1)
+    const done = days(s, wait)
+    expect(done.newbuilds).toEqual([])
+    expect(done.ships[1]).toMatchObject({ name: 'Uusi', typeId: 'mpp', portId: 'rotterdam', condition: 100, builtDay: wait })
   })
 
   it('sells new ships only at the big hubs', () => {
-    expect(() => buyNewShip({ ...game(), money: 1e9 }, 'mombasa', 'coaster', 'X')).toThrow('ei myydä')
+    expect(() => orderShip({ ...game(), money: 1e9 }, 'mombasa', 'coaster', 'X')).toThrow('ei myydä')
   })
 
   it('lists used ships monthly and removes bought ones', () => {
@@ -40,8 +47,9 @@ describe('shipyard', () => {
 
   it('sells ships at condition-based value but never the last one', () => {
     expect(() => sellShip(game(), 's1')).toThrow('viimeistä')
-    const s = buyNewShip({ ...game(), money: 5_000_000 }, 'rotterdam', 'coaster', 'B')
-    const value = shipValue(s.ships[0])
+    const s = game()
+    addShip(s, getShipType('coaster'), 'B', 'rotterdam', 100, 0)
+    const value = shipValue(s.ships[0], 0)
     expect(value).toBe(3_200_000)
     const sold = sellShip(s, 's1')
     expect(sold.ships.map((x) => x.id)).toEqual(['s2'])
@@ -55,11 +63,11 @@ describe('second-hand resale', () => {
       const s = { ...game(), seed }
       for (const p of PORTS)
         for (const l of usedListings(s, p.id)) {
-          const ship = { ...s.ships[0], typeId: l.typeId, condition: l.condition, boughtUsed: { price: l.price, condition: l.condition } }
-          expect(shipValue(ship)).toBeLessThan(l.price)
-          expect(shipValue({ ...ship, condition: 100 })).toBeLessThan(l.price + repairQuote(ship).cost)
+          const ship = { ...s.ships[0], typeId: l.typeId, condition: l.condition, builtDay: l.builtDay, boughtUsed: { price: l.price, condition: l.condition } }
+          expect(shipValue(ship, 0)).toBeLessThan(l.price)
+          expect(shipValue({ ...ship, condition: 100 }, 0)).toBeLessThan(l.price + repairQuote(ship, 0).cost)
           // Wear lowers the value from what it was.
-          expect(shipValue({ ...ship, condition: 20 })).toBeLessThan(shipValue(ship))
+          expect(shipValue({ ...ship, condition: 20 }, 0)).toBeLessThan(shipValue(ship, 0))
         }
     }
   })
@@ -84,7 +92,7 @@ describe('condition and repairs', () => {
   it('repairs take days in dock and restore condition', () => {
     let s = game()
     s.ships[0].condition = 60
-    const q = repairQuote(s.ships[0])
+    const q = repairQuote(s.ships[0], 0)
     expect(q.points).toBe(40)
     s = startRepair(s, 's1')
     expect(s.ledger.repairs).toBe(q.cost)

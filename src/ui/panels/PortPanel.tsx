@@ -8,7 +8,13 @@ import { BUNKER_HUBS, fuelPrice, fuelPriceLevel, harbourFee, inRange, penaltyPer
 import { canRepairAt, repairQuote, sellsNewShips, shipValue, usedListings } from '../../game/fleet'
 import { fmtDay, fmtMoney, fmtNum } from '../../game/format'
 import { getCargo, nextMarketDay, offerFits, portOffers } from '../../game/market'
-import type { Contract, GameState } from '../../game/types'
+import type { Contract, GameState, OwnedShip, UpgradeId } from '../../game/types'
+import { lineLoads } from '../../game/lines'
+import { hasOffice, OFFICE_FEE_DISCOUNT, OFFICE_OFFERS, officeMonthly, officePrice } from '../../game/offices'
+import { reputation, reputationLabel } from '../../game/reputation'
+import { rivalPressure } from '../../game/rivals'
+import { hasUpgrade, typeOf, UPGRADE_DAYS, upgradePrice, UPGRADES } from '../../game/upgrades'
+import { priceDrop } from '../../game/saturation'
 import { portOnStrike } from '../../game/news'
 import { ShipyardTab } from './ShipyardTab'
 import { CaptainInfo } from './CaptainInfo'
@@ -27,6 +33,9 @@ export interface PortActions {
   onPreview: (to: string | null, shipId?: string) => void
   onHire: (shipId: string, captainId: string) => void
   onOrders: (shipId: string) => void
+  onUpgrade: (shipId: string, id: UpgradeId) => void
+  onOffice: (portId: string, open: boolean) => void
+  onRename: (shipId: string) => void
 }
 
 interface Props extends PortActions {
@@ -46,7 +55,7 @@ export function PortPanel(props: Props) {
   const [tab, setTab] = useState<Tab>('freight')
   const [pickedShip, setPickedShip] = useState<string | null>(props.initialShipId ?? null)
   const ship = here.find((s) => s.id === pickedShip) ?? here[0] ?? null
-  const t = ship ? getShipType(ship.typeId) : null
+  const t = ship ? typeOf(ship) : null
   const sizeLabel = ['', 'Pieni satama', 'Keskikokoinen satama', 'Suursatama'][p.size]
   const price = fuelPrice(state, portId)
   const hasYard = sellsNewShips(portId) || usedListings(state, portId).length > 0
@@ -81,9 +90,15 @@ export function PortPanel(props: Props) {
         <dd>{goods(mainExports(portId))}</dd>
         <dt>Tuonti</dt>
         <dd>{goods(mainImports(portId))}</dd>
+        <dt>Maine</dt>
+        <dd>
+          {Math.round(reputation(state, p.region))} <span className="muted">({reputationLabel(reputation(state, p.region))}, {p.region})</span>
+        </dd>
         <dt>Palvelut</dt>
         <dd>{[sellsNewShips(portId) && 'uudet laivat', hasYard && 'käytetyt laivat', canRepairAt(portId) && 'korjaustelakka'].filter(Boolean).join(', ') || '–'}</dd>
       </dl>
+
+      <OfficeRow state={state} portId={portId} onOffice={props.onOffice} />
 
       {portOnStrike(state, portId) && <div className="news">📰 Satamatyöläiset ovat lakossa tämän kuun: ei uusia rahteja, ja satamamaksut ovat kaksinkertaiset.</div>}
 
@@ -112,13 +127,14 @@ export function PortPanel(props: Props) {
               Polttoaine {fmtNum(ship.fuel)}/{fmtNum(t.fuelCapacity)} t
             </span>
             <span className={ship.condition < 50 ? 'neg' : ''}>Kunto {Math.round(ship.condition)} %</span>
-            <span>Arvo {fmtMoney(shipValue(ship))}</span>
+            <span>Arvo {fmtMoney(shipValue(ship, state.day))}</span>
+            <span>Tulos {fmtMoney(Math.round(ship.profit ?? 0))}</span>
           </div>
           <CaptainInfo ship={ship} />
           {ship.orders && (
             <div className="status">
               <span className="badge auto">Automaatti</span>
-              {ship.dockUntil === null ? 'Etsii sopivaa rahtia. Laiva lähtee itse, kun kannattava rahti löytyy.' : 'Telakoitu automaattisesti.'}
+              {ship.dockUntil === null ? (ship.orders.lineId ? 'Hoitaa linjasopimusta. Laiva lähtee itse, kun seuraava jakso alkaa.' : 'Etsii sopivaa rahtia. Laiva lähtee itse, kun kannattava rahti löytyy.') : 'Telakoitu automaattisesti.'}
             </div>
           )}
           {ship.dockUntil !== null ? (
@@ -128,19 +144,23 @@ export function PortPanel(props: Props) {
               <button className="small" disabled={ship.fuel >= t.fuelCapacity} onClick={() => props.onRefuel(ship.id)}>
                 Tankkaa ({fmtMoney(Math.round((t.fuelCapacity - ship.fuel) * price))})
               </button>
-              {canRepairAt(portId) && ship.condition < 100 && (
+              {canRepairAt(portId) && repairQuote(ship, state.day).points > 0 && (
                 <button className="small" onClick={() => props.onRepair(ship.id)}>
-                  Korjaa ({repairQuote(ship).days} pv, {fmtMoney(repairQuote(ship).cost)})
+                  Korjaa ({repairQuote(ship, state.day).days} pv, {fmtMoney(repairQuote(ship, state.day).cost)})
                 </button>
               )}
               <button className="small" disabled={state.ships.length < 2} onClick={() => props.onSell(ship.id)} title={state.ships.length < 2 ? 'Viimeistä laivaa ei voi myydä' : ''}>
-                Myy ({fmtMoney(shipValue(ship))})
+                Myy ({fmtMoney(shipValue(ship, state.day))})
               </button>
               <button className="small" onClick={() => props.onOrders(ship.id)}>
                 🤖 Automaattiohjaus…
               </button>
+              <button className="small" onClick={() => props.onRename(ship.id)}>
+                Nimeä uudelleen
+              </button>
             </div>
           )}
+          {ship.dockUntil === null && canRepairAt(portId) && <Upgrades ship={ship} money={state.money} onUpgrade={props.onUpgrade} />}
         </div>
       )}
 
@@ -163,12 +183,53 @@ export function PortPanel(props: Props) {
   )
 }
 
+function OfficeRow({ state, portId, onOffice }: { state: GameState; portId: string; onOffice: PortActions['onOffice'] }) {
+  const open = hasOffice(state, portId)
+  return (
+    <details className="more">
+      <summary>{open ? '🏢 Oma konttori' : 'Avaa konttori…'}</summary>
+      <p className="hint">
+        Konttori tuo viikossa {OFFICE_OFFERS} rahtitarjousta lisää ja {Math.round(OFFICE_FEE_DISCOUNT * 100)} % alennuksen satamamaksusta. Kulut {fmtMoney(officeMonthly(portId))} kuukaudessa.
+      </p>
+      <button className="small" disabled={!open && state.money < officePrice(portId)} onClick={() => onOffice(portId, !open)}>
+        {open ? 'Sulje konttori' : `Avaa konttori (${fmtMoney(officePrice(portId))})`}
+      </button>
+    </details>
+  )
+}
+
+function Upgrades({ ship, money, onUpgrade }: { ship: OwnedShip; money: number; onUpgrade: PortActions['onUpgrade'] }) {
+  return (
+    <details className="more">
+      <summary>Parannukset{ship.upgrades?.length ? ` (${ship.upgrades.length}/${UPGRADES.length})` : '…'}</summary>
+      {UPGRADES.map((u) => (
+        <div key={u.id} className="upgrade">
+          <div>
+            <strong>{u.name}</strong>
+            <div className="muted">{u.detail}</div>
+          </div>
+          {hasUpgrade(ship, u.id) ? (
+            <span className="pos">Asennettu</span>
+          ) : (
+            <button className="small" disabled={money < upgradePrice(ship, u)} onClick={() => onUpgrade(ship.id, u.id)}>
+              {fmtMoney(upgradePrice(ship, u))}
+            </button>
+          )}
+        </div>
+      ))}
+      <p className="hint">Asennus kestää {UPGRADE_DAYS} päivää. Parannus ei nosta laivan myyntihintaa.</p>
+    </details>
+  )
+}
+
 function FreightTab({ state, portId, ship, onChooseOffer, onChooseEmpty, onPreview }: Props & { ship: GameState['ships'][number] | null }) {
-  const t = ship ? getShipType(ship.typeId) : null
+  const t = ship ? typeOf(ship) : null
   const [emptyTo, setEmptyTo] = useState('')
   const dateOf = (day: number) => fmtDay(state, day)
   // Offers this ship can take first, then the rest; each group by pay.
-  const offers = portOffers(state, portId)
+  const region = getPort(portId).region
+  // Cargo of own line contracts comes first.
+  const offers = [...lineLoads(state, portId, t), ...portOffers(state, portId)]
     .map((o) => ({ o, why: ship && t ? offerFits(ship, t, o) : 'Ei laivaa' }))
     .sort((a, b) => Number(!!a.why) - Number(!!b.why))
 
@@ -180,10 +241,13 @@ function FreightTab({ state, portId, ship, onChooseOffer, onChooseEmpty, onPrevi
         {offers.map(({ o, why }) => {
           const cargo = getCargo(o.cargoId)
           const nm = routeFor(portId, o.to, t).nm
+          const drop = o.lineId ? 0 : priceDrop(state, region, cargo.cargoClass)
+          const rival = o.lineId ? null : rivalPressure(state, region, cargo.cargoClass)
           return (
-            <li key={o.id} className={`offer${o.express ? ' express' : ''}${why ? ' no-fit' : ''}`} onMouseEnter={() => onPreview(o.to, ship?.id)} onMouseLeave={() => onPreview(null)}>
+            <li key={o.id} className={`offer${o.express ? ' express' : ''}${o.lineId ? ' line' : ''}${why ? ' no-fit' : ''}`} onMouseEnter={() => onPreview(o.to, ship?.id)} onMouseLeave={() => onPreview(null)}>
               <div className="offer-top">
                 <span className="offer-cargo">
+                  {o.lineId && <span className="badge auto">{o.id.endsWith(':extra') ? 'Lisäerä' : 'Linja'}</span>}
                   {o.express && <span className="badge express">Express</span>}
                   {cargo.name} · {fmtNum(o.tonnes)} t
                 </span>
@@ -192,6 +256,12 @@ function FreightTab({ state, portId, ship, onChooseOffer, onChooseEmpty, onPrevi
               <div className="offer-mid">
                 → <strong>{getPort(o.to).name}</strong> · {fmtNum(nm)} mpk · perillä viimeistään {dateOf(o.deadlineDay)}
               </div>
+              {drop >= 5 && <div className="offer-mid neg">Hinta −{drop} %, koska olet hakenut alueelta paljon tällaista lastia</div>}
+              {rival && rival.drop >= 0.03 && (
+                <div className="offer-mid">
+                  {rival.name} painaa hintaa −{Math.round(rival.drop * 100)} %
+                </div>
+              )}
               <div className="offer-mid">Sopimussakko {fmtMoney(penaltyPerDay(o))} / myöhästetty päivä</div>
               {ship && (
                 <div className="offer-actions">

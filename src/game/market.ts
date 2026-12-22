@@ -7,6 +7,12 @@ import { MARKET_WEEK, monthOf } from './calendar'
 import { inRange, penaltyPerDay } from './economy'
 import { activeEras, containerLotMax, eraPayFactor, openPorts, portOpen } from './timeline'
 import { yearAt } from './calendar'
+import { rules } from './difficulty'
+import { NEGOTIATED_DAYS, NEGOTIATED_PAY } from './negotiation'
+import { hasOffice, OFFICE_OFFERS } from './offices'
+import { reputationFactor, reputationOffers } from './reputation'
+import { rivalPressure } from './rivals'
+import { saturationFactor } from './saturation'
 import { cargoFactor, portOnStrike } from './news'
 import { hashString, rng } from './rng'
 import type { Contract, GameState, OwnedShip } from './types'
@@ -94,11 +100,36 @@ export function freightPay(cargo: CargoType, tonnes: number, nm: number, factor 
 export function portOffers(state: GameState, portId: string): Contract[] {
   if (portOnStrike(state, portId)) return []
   const taken = new Set(state.takenOffers)
-  // Copies, so nothing outside can change the cached board.
+  const region = getPort(portId).region
+  // The board has a few extra offers at its end for companies with a good name or an own office.
+  const shown = baseCount(getPort(portId)) + reputationOffers(state, region) + (hasOffice(state, portId) ? OFFICE_OFFERS : 0)
+  // Copies, so nothing outside can change the cached board. The company's own
+  // traffic changes prices from day to day, so it is not part of the cache.
   return weekBoard(state, portId)
-    .filter((o) => !taken.has(o.id))
-    .map((o) => ({ ...o }))
+    .filter((o) => indexOf(o) < shown && !taken.has(o.id))
+    .map((o) => {
+      const cls = getCargo(o.cargoId).cargoClass
+      const deal = state.negotiated[o.id]
+      const factor =
+        rules(state).pay *
+        saturationFactor(state, region, cls) *
+        reputationFactor(state, region) *
+        (1 - (rivalPressure(state, region, cls)?.drop ?? 0)) *
+        (deal === 'pay' ? NEGOTIATED_PAY : 1)
+      const c: Contract = { ...o, pay: Math.round((o.pay * factor) / 100) * 100 }
+      if (deal === 'time') c.deadlineDay += NEGOTIATED_DAYS
+      // The penalty follows the pay.
+      delete c.penaltyPerDay
+      c.penaltyPerDay = penaltyPerDay(c)
+      return c
+    })
+    .sort((a, b) => b.pay - a.pay)
 }
+
+const MAX_EXTRA_OFFERS = 4
+const baseCount = (p: Port) => 3 + p.size * 3
+/** Place of an offer in the order the board was drawn (the end of its id). */
+const indexOf = (o: Contract) => Number(o.id.slice(o.id.lastIndexOf('-') + 1))
 
 // The board is drawn from the seed, so the same week always gives the same
 // offers. The screen asks for it on every animation frame while the clock
@@ -125,7 +156,7 @@ function drawBoard(state: Pick<GameState, 'seed' | 'day'>, portId: string): read
   const port = getPort(portId)
   if (!portOpen(port, state.day)) return []
   const r = rng(hashString(`${state.seed}:market:${portId}:${week}`))
-  const count = 3 + port.size * 3
+  const count = baseCount(port) + MAX_EXTRA_OFFERS
   const startDay = week * MARKET_WEEK
   const offers: Contract[] = []
   const dests = openPorts(state.day).filter((p) => p.id !== portId)
