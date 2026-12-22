@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { getPort } from '../../data/ports'
 import { creditAvailable, creditLimit, loanRate, monthlyInterest } from '../../game/bank'
 import { fleetValue } from '../../game/fleet'
 import { fmtCost, fmtMoney } from '../../game/format'
@@ -20,6 +22,8 @@ export function FinancePanel({ state, onBorrow, onRepay, onShowYear }: Props) {
   const costs = ledgerCosts(l)
   const fleet = fleetValue(state)
   const avail = creditAvailable(state)
+  const [allRoutes, setAllRoutes] = useState(false)
+  const routes = Object.entries(state.routeStats).sort(([, a], [, b]) => b.profit / b.trips - a.profit / a.trips)
   const markets = saturatedMarkets(state).slice(0, 8)
   const short = (n: number) => (n >= 1e6 ? `${n / 1e6} M` : `${n / 1000} k`)
 
@@ -114,6 +118,41 @@ export function FinancePanel({ state, onBorrow, onRepay, onShowYear }: Props) {
         <dt className="total">Tulos</dt>
         <dd className={`total ${l.revenue + l.awards - costs < 0 ? 'neg' : 'pos'}`}>{fmtMoney(l.revenue + l.awards - costs)}</dd>
       </dl>
+
+      {routes.length > 0 && (
+        <>
+          <h3>Reittien tulos</h3>
+          <table className="years">
+            <thead>
+              <tr>
+                <th>Reitti</th>
+                <th>Matkoja</th>
+                <th>Tulos / matka</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(allRoutes ? routes : routes.slice(0, 6)).map(([key, r]) => {
+                const [from, to] = key.split('|')
+                return (
+                  <tr key={key}>
+                    <td>
+                      {getPort(from).name} → {getPort(to).name}
+                    </td>
+                    <td>{r.trips}</td>
+                    <td className={r.profit < 0 ? 'neg' : 'pos'}>{fmtMoney(Math.round(r.profit / r.trips))}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+          {routes.length > 6 && (
+            <button className="link" onClick={() => setAllRoutes(!allRoutes)}>
+              {allRoutes ? 'Näytä vähemmän' : `Näytä kaikki ${routes.length} reittiä`}
+            </button>
+          )}
+          <p className="hint">Tulos on rahdit vähennettynä polttoaineella, satama- ja kanavamaksuilla sekä päiväkuluilla. Laivojen tulokset näet Laivasto-välilehdeltä, kun järjestät ne tuoton mukaan.</p>
+        </>
+      )}
 
       {state.yearReports.length > 0 && (
         <>

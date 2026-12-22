@@ -3,7 +3,8 @@ import { getPort } from '../data/ports'
 import { getShipType } from '../data/shipTypes'
 import { ageCostFactor, builtYear, shipAge } from '../game/aging'
 import { creditAvailable, loanRate } from '../game/bank'
-import { fmtMoney, fmtNum } from '../game/format'
+import { buildDays } from '../game/fleet'
+import { fmtDay, fmtMoney, fmtNum } from '../game/format'
 import { fleetNameKeys, isNameTaken, suggestName } from '../game/names'
 import type { GameState } from '../game/types'
 import { shipArt } from './art'
@@ -55,8 +56,17 @@ export function BuyDialog({ state, portId, typeId, price, condition, builtDay, s
               <dd>{builtYear({ builtDay })}</dd>
             </>
           )}
-          <dt>Kunto</dt>
-          <dd>{condition} %</dd>
+          {builtDay === undefined ? (
+            <>
+              <dt>Valmistuu</dt>
+              <dd>{fmtDay(state, state.day + buildDays(t))}</dd>
+            </>
+          ) : (
+            <>
+              <dt>Kunto</dt>
+              <dd>{condition} %</dd>
+            </>
+          )}
           <dt className="total">Hinta</dt>
           <dd className="total">{fmtMoney(price)}</dd>
         </dl>
@@ -74,7 +84,7 @@ export function BuyDialog({ state, portId, typeId, price, condition, builtDay, s
         <div className="row end">
           <button onClick={onCancel}>Peruuta</button>
           <button className="primary" disabled={!canAfford || !name.trim() || nameTaken} onClick={() => onConfirm(name, borrow)}>
-            {borrow > 0 ? 'Lainaa ja osta' : 'Osta'}
+            {borrow > 0 ? (builtDay === undefined ? 'Lainaa ja tilaa' : 'Lainaa ja osta') : builtDay === undefined ? 'Tilaa' : 'Osta'}
           </button>
         </div>
       </div>

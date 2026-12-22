@@ -13,8 +13,13 @@ Peli tallentuu automaattisesti selaimeen. Valikon kohdalla *Vie tallennus tiedos
 3. **Varustamon kasvu** (valmis): kahdeksan laivatyyppiä, uudet ja käytetyt laivat, myynti, kuluminen ja korjaukset, pankkilaina, konkurssi sekä laivasto- ja talousnäkymä.
 4. **Pelimekaniikka** (valmis): tapahtumat merellä valintoineen, maailmanuutiset (suhdanteet ja lakot) sekä satamaan ohjaaminen minipelinä.
 5. **Mielenkiintoisuus** (työn alla): virstanpylväät palkintoineen, vuosikatsaus, matkan nopeuden valinta, isommat polttoaineen hintaerot sekä uudet tapahtumat (hätämerkki, kiirebonus). Laivaston hallinta: automaattiohjaus toiminta-alueineen ja kapteenit erikoistaitoineen. Elävämpi maailma: 49 satamaa, aikajana vuodesta 1990 (talouden aikakaudet, uudet satamat ja laivatyypit) sekä lisää tapahtumia.
-6. **Versio 1.1, Kovempi markkina:** oman laivaston vaikutus rahtien hintoihin, laivojen vanheneminen, tasapainotetut laivatyypit ja vaikeustasot.
-7. **Myöhemmin:** pikseligrafiikka ja viimeistely.
+6. **Versiot 1.1–1.5** (valmis):
+   - 1.1 Kovempi markkina: oman laivaston vaikutus rahtien hintoihin, laivojen vanheneminen, tasapainotetut laivatyypit ja vaikeustasot.
+   - 1.2 Asiakkaat ja maine: maine alueittain, linjasopimukset, konttorit ja neuvottelu.
+   - 1.3 Kilpailijat: neljä tietokoneen varustamoa, sijoituslista ja huutokaupat.
+   - 1.4 Laivasto ja lasti: täydennyslastit, laivojen parannukset, tilattavat uudet laivat, laivaston hallinta ja tulokset laivoittain ja reiteittäin.
+   - 1.5 Tarina ja viimeistely: skenaariot, pisteet ja ennätykset, aikajana vuoteen 2025, kolme tallennuspaikkaa sekä äänet ja musiikki.
+7. **Myöhemmin:** lisää pikseligrafiikkaa.
 
 ## Kehittäjälle
 
@@ -33,11 +38,13 @@ Pelin sisältö on datatiedostoissa, joten sitä voi laajentaa koskematta pelilo
 - `src/data/releases.ts`: versionumero ja Mitä uutta -lista (päivitä myös `package.json`)
 - `src/game/difficulty.ts`: vaikeustasot
 - `src/data/shipTypes.ts`: laivatyypit
+- `src/data/rivals.ts`: kilpailijat
+- `src/game/scenarios.ts`: skenaariot ja pisteet
 - `src/data/cargoTypes.ts`: lastityypit
 - `src/data/canals.ts`: kanavat ja niiden maksut
 - `src/data/routes.json`: satamien väliset merireitit, jotka `npm run routes` laskee Natural Earth -rantaviivoista (`scripts/buildRoutes.ts`); mukana on myös kiertoreitti laivoille, jotka eivät mahdu Panaman kanavaan
 
-Pelisäännöt ovat kansiossa `src/game/`: `economy.ts` (hinnat ja kulut), `market.ts` (rahtitarjoukset), `saturation.ts` (markkinan kyllästyminen), `fleet.ts` (laivakauppa ja korjaukset), `aging.ts` (laivojen ikä), `bank.ts` (lainat ja konkurssi) ja `sim.ts` (päivän kulku, lähdöt ja saapumiset).
+Pelisäännöt ovat kansiossa `src/game/`: `economy.ts` (hinnat ja kulut), `market.ts` (rahtitarjoukset), `saturation.ts` (markkinan kyllästyminen), `fleet.ts` (laivakauppa ja korjaukset), `aging.ts` (laivojen ikä), `bank.ts` (lainat ja konkurssi), `reputation.ts`, `lines.ts`, `offices.ts` ja `negotiation.ts` (asiakkaat), `rivals.ts` (kilpailijat), `topups.ts` (täydennyslastit), `upgrades.ts` (laivojen parannukset) ja `sim.ts` (päivän kulku, lähdöt ja saapumiset).
 
 Pelitila (`src/game/types.ts`) on pelkkää JSONia. Kun sen rakenne muuttuu, nosta `SAVE_VERSION`-arvoa ja lisää muunnos `src/game/save.ts`-tiedoston `migrate`-funktioon, jotta vanhat tallennukset toimivat edelleen.
 

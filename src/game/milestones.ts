@@ -1,6 +1,7 @@
 import { PORTS } from '../data/ports'
 import { getShipType } from '../data/shipTypes'
 import { netWorth } from './fleet'
+import { ownRank } from './rivals'
 import { fmtMoney } from './format'
 import { addLog as log } from './state'
 import type { GameState } from './types'
@@ -56,6 +57,11 @@ export const MILESTONES: Milestone[] = [
   { id: 'all-ports', title: 'Jokaisessa satamassa', text: `Käy kaikissa ${PORTS.length} satamassa.`, reward: 2 * M, progress: (s) => [s.stats.portsVisited.length, PORTS.length] },
   { id: 'fleet-15', title: 'Suurvarustamo', text: 'Omista 15 laivaa.', reward: 3 * M, progress: shipCount(15) },
   { id: 'deliveries-500', title: 'Logistiikkajätti', text: 'Toimita 500 rahtia.', reward: 5 * M, progress: deliveries(500) },
+  { id: 'lines-3', title: 'Vakioasiakas', text: 'Vie loppuun kolme linjasopimusta.', reward: 500_000, progress: (s) => [s.stats.linesDone, 3] },
+  { id: 'reputation-80', title: 'Hyvä nimi', text: 'Nosta maineesi jollain alueella 80:een.', reward: 500_000, progress: (s) => [Math.floor(Math.max(0, ...Object.values(s.reputation))), 80] },
+  { id: 'offices-5', title: 'Oma väki paikalla', text: 'Avaa konttori viiteen satamaan.', reward: 500_000, progress: (s) => [Object.keys(s.offices).length, 5] },
+  { id: 'auction', title: 'Vasara paukkuu', text: 'Voita laiva huutokaupassa.', reward: 250_000, progress: (s) => [s.stats.auctionsWon, 1] },
+  { id: 'top-1', title: 'Maailman suurin', text: 'Nouse arvoltaan suurimmaksi varustamoksi.', reward: 3 * M, progress: (s) => [ownRank(s) === 1 ? 1 : 0, 1] },
   { id: 'worth-250m', title: 'Merten Keisari', text: 'Kasvata yhtiön arvo 250 miljoonaan dollariin.', reward: 5 * M, progress: worth(250 * M) },
 ]
 

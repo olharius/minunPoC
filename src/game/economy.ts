@@ -1,12 +1,15 @@
 import { getCanal } from '../data/canals'
 import { getPort, PORTS } from '../data/ports'
 import { routeFor } from '../data/routes'
-import { getShipType, type ShipType } from '../data/shipTypes'
+import type { ShipType } from '../data/shipTypes'
 import { portOnStrike } from './news'
 import { hashString, rng } from './rng'
 import { captainMods, NO_MODS, shipDailyCost, type ShipMods } from './captains'
+import { OFFICE_FEE_DISCOUNT } from './offices'
 import { getShip } from './state'
 import { eraFuelFactor } from './timeline'
+import { LOADING_DAYS } from './topups'
+import { typeOf } from './upgrades'
 import type { Contract, GameState, Pace } from './types'
 
 import { MONTH, monthOf } from './calendar'
@@ -24,9 +27,10 @@ export function sizeFactor(t: ShipType): number {
 }
 
 /** Harbour fee for a call; doubled while the port is on strike. */
-export function harbourFee(portId: string, t: ShipType, state?: Pick<GameState, 'seed' | 'day'>): number {
+export function harbourFee(portId: string, t: ShipType, state?: Pick<GameState, 'seed' | 'day'> & Partial<Pick<GameState, 'offices'>>): number {
+  const office = state?.offices && portId in state.offices ? 1 - OFFICE_FEE_DISCOUNT : 1
   const strike = state && portOnStrike(state, portId) ? 2 : 1
-  return Math.round(getPort(portId).harbourFee * sizeFactor(t) * strike)
+  return Math.round(getPort(portId).harbourFee * sizeFactor(t) * strike * office)
 }
 
 export function canalToll(canalId: string, t: ShipType): number {
@@ -46,7 +50,7 @@ export function fuelPrice(state: Pick<GameState, 'seed' | 'day'>, portId: string
   const swing = rng(hashString(`${state.seed}:fuel:${month}`)).range(0.85, 1.2)
   // Local prices move a lot from month to month, so where to fill up matters.
   const local = rng(hashString(`${state.seed}:fuel:${portId}:${month}`)).range(0.85, 1.2)
-  return Math.round(base * swing * local * eraFuelFactor(state.day))
+  return Math.round(base * swing * local * eraFuelFactor(state.day, portId))
 }
 
 /** Average bunker price over all ports this month (to tell cheap from dear). */
@@ -130,7 +134,7 @@ export interface VoyagePlan {
 export function planVoyage(state: GameState, shipId: string, to: string, pace: Pace = 'normal'): VoyagePlan {
   const ship = state.ships.find((s) => s.id === shipId)
   if (!ship?.portId) throw new Error('Laiva ei ole satamassa.')
-  const t = getShipType(ship.typeId)
+  const t = typeOf(ship)
   const route = routeFor(ship.portId, to, t)
   const m = captainMods(ship)
   const days = sailingDays(route.nm, t, ship.condition, pace, m)
@@ -162,7 +166,7 @@ export function planVoyage(state: GameState, shipId: string, to: string, pace: P
 export function voyageFuelValue(state: GameState, shipId: string, to: string, pace: Pace = 'normal'): number {
   const ship = getShip(state, shipId)
   if (!ship.portId) throw new Error('Laiva ei ole satamassa.')
-  const t = getShipType(ship.typeId)
+  const t = typeOf(ship)
   const m = captainMods(ship)
   const days = sailingDays(routeFor(ship.portId, to, t).nm, t, ship.condition, pace, m)
   return Math.round(days * effectiveFuelPerDay(t, ship.condition, pace, m) * fuelPrice(state, ship.portId))
@@ -199,14 +203,17 @@ export interface VoyageEstimate {
 }
 
 /** Days, costs and result of a voyage at one pace. */
-export function voyageEstimate(state: GameState, shipId: string, to: string, contract: Contract | null, pace: Pace = 'normal'): VoyageEstimate {
+export function voyageEstimate(state: GameState, shipId: string, to: string, contract: Contract | null, pace: Pace = 'normal', extras: Contract[] = []): VoyageEstimate {
+  const loading = extras.length * LOADING_DAYS
   const plan = planVoyage(state, shipId, to, pace)
   const burned = voyageFuelValue(state, shipId, to, pace)
-  const arrivalDay = state.day + plan.arriveInDays
+  const arrivalDay = state.day + plan.arriveInDays + loading
   const late = contract ? arrivalDay - contract.deadlineDay : 0
-  const revenue = contract ? contract.pay : 0
+  const cargo = contract ? [contract, ...extras] : extras
+  const revenue = cargo.reduce((s, c) => s + c.pay, 0)
   const payBonus = Math.round(revenue * captainMods(getShip(state, shipId)).payBonus)
-  const penalty = contract ? latePenalty(contract, late) : 0
+  const penalty = cargo.reduce((s, c) => s + latePenalty(c, arrivalDay - c.deadlineDay), 0)
+  plan.runningCost += loading * shipDailyCost(getShip(state, shipId), state.day)
   const profit = revenue + payBonus - (burned + plan.runningCost + plan.harbourFee + plan.canalTolls + penalty)
   return { plan, burned, arrivalDay, late, revenue, payBonus, penalty, profit }
 }

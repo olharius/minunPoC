@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getPort } from '../data/ports'
 import { routeFor } from '../data/routes'
 import { fmtDate, fmtMoney } from '../game/format'
@@ -8,7 +8,7 @@ import { acceptOffer, advanceDay, arrivals, depart, newlyIdle, refuel, type Idle
 import { offerFits, portOffers } from '../game/market'
 import type { Contract, GameState, OwnedShip } from '../game/types'
 import { borrow, repay } from '../game/bank'
-import { buyNewShip, buyUsedShip, sellShip, shipValue, startRepair, usedListings } from '../game/fleet'
+import { buyUsedShip, orderShip, renameShip, sellShip, shipValue, startRepair, usedListings } from '../game/fleet'
 import { getShipType } from '../data/shipTypes'
 import { BuyDialog } from './BuyDialog'
 import { DockingGame } from './DockingGame'
@@ -28,10 +28,20 @@ import { MilestoneDialog, YearReviewDialog } from './AwardDialogs'
 import { GoalsPanel } from './panels/GoalsPanel'
 import { OrdersDialog } from './OrdersDialog'
 import { setOrders } from '../game/orders'
+import { acceptLine, cancelFee, cancelLine } from '../game/lines'
+import { negotiate } from '../game/negotiation'
+import { closeOffice, openOffice } from '../game/offices'
+import { placeBid } from '../game/rivals'
+import { installUpgrade } from '../game/upgrades'
+import { recordScore } from '../game/highscores'
+import { ContractsPanel } from './panels/ContractsPanel'
+import { RivalsPanel } from './panels/RivalsPanel'
+import { EndDialog, ScoreTable } from './EndDialog'
+import { loadSoundSettings, play, setSound } from './sound'
 import { dismissCaptain, hireCaptain } from '../game/captains'
-import { VERSION } from '../data/releases'
+import { newReleases, RELEASES, VERSION, type Release } from '../data/releases'
 import { ReleaseDialog } from './ReleaseDialog'
-import { releaseSeen, markReleaseSeen } from '../game/save'
+import { lastReleaseSeen, markReleaseSeen } from '../game/save'
 import { WorldMap } from './WorldMap'
 
 interface Props {
@@ -45,7 +55,7 @@ interface Props {
 type Selection = { kind: 'port'; id: string; shipId?: string } | { kind: 'ship'; id: string } | null
 type Pending = { shipId: string; to: string; contract: Contract | null } | null
 type Purchase = { portId: string; typeId: string; price: number; condition: number; builtDay?: number; listingId?: string; name?: string } | null
-type RootTab = 'fleet' | 'goals' | 'finance' | 'log'
+type RootTab = 'fleet' | 'lines' | 'rivals' | 'goals' | 'finance' | 'log'
 
 export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
   const [selection, setSelection] = useState<Selection>(null)
@@ -62,9 +72,11 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
   const [notice, setNotice] = useState<string | null>(null)
   const [awards, setAwards] = useState<string[]>([])
   const [yearShown, setYearShown] = useState<number | null>(null)
-  const [ordersFor, setOrdersFor] = useState<string | null>(null)
+  const [ordersFor, setOrdersFor] = useState<string[] | null>(null)
+  const [endShown, setEndShown] = useState(false)
+  const [sound, setSoundState] = useState(loadSoundSettings)
   // Shown once after an update to a player who already had a game going.
-  const [releaseShown, setReleaseShown] = useState(() => state.day > 0 && !releaseSeen(VERSION))
+  const [releaseShown, setReleaseShown] = useState<Release[]>(() => (state.day > 0 ? newReleases(lastReleaseSeen()) : []))
   const fileRef = useRef<HTMLInputElement>(null)
   const noticeTimer = useRef(0)
 
@@ -85,12 +97,16 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
     if (docked.length && next.settings.manualDocking) {
       setDockQueue((q) => [...q, ...docked.map((s) => s.id)])
     }
+    if (next.scenario.result && !state.scenario.result) setEndShown(true)
     const reached = next.milestones.filter((m) => !state.milestones.some((o) => o.id === m.id)).map((m) => m.id)
     const closedYear = next.yearReports.length > state.yearReports.length ? next.yearReports[next.yearReports.length - 1].year : null
     if (reached.length || closedYear !== null) {
       if (reached.length) setAwards((a) => [...a, ...reached])
       if (closedYear !== null) setYearShown(closedYear)
     }
+    if (next.pendingEvent && !state.pendingEvent) play('alert')
+    else if (reached.length || (next.scenario.result === 'won' && !state.scenario.result)) play('fanfare')
+    else if (next.stats.deliveries > state.stats.deliveries) play('coins')
     const idle = newlyIdle(state, next)
     if (idle.length && pauseOnIdle) {
       setIdleQueue((q) => [...q, ...idle.filter((n) => !q.some((m) => m.shipId === n.shipId && m.reason === n.reason))])
@@ -99,17 +115,32 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
     }
   }
   const clock = useClock(
-    running && !releaseShown && !pending && !purchase && !ordersFor && !state.bankrupt && !state.pendingEvent && dockQueue.length === 0 && idleQueue.length === 0 && awards.length === 0 && yearShown === null,
+    running && !releaseShown.length && !pending && !purchase && !ordersFor && !state.bankrupt && !state.pendingEvent && dockQueue.length === 0 && idleQueue.length === 0 && awards.length === 0 && yearShown === null && !endShown,
     speed,
     step,
   )
 
-  const act = (fn: () => GameState) => {
+  const ended = state.scenario.result || state.bankrupt
+  useEffect(() => {
+    if (ended) recordScore(state)
+    // The result counts as it was when the game ended.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ended])
+
+  /** Runs an action; a refusal is shown to the player. Tells whether it went through. */
+  const act = (fn: () => GameState): boolean => {
     try {
       onChange(fn())
+      return true
     } catch (e) {
       flash((e as Error).message)
+      return false
     }
+  }
+
+  const changeSound = (next: typeof sound) => {
+    setSoundState(next)
+    setSound(next)
   }
 
   const selectedShipId = selection?.kind === 'ship' ? selection.id : null
@@ -182,7 +213,9 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
               <button onClick={() => onChange({ ...state, settings: { ...state.settings, autoEvents: !state.settings.autoEvents } })}>
                 {state.settings.autoEvents ? '☑' : '☐'} Kapteenit päättävät merellä itse (varovaisesti)
               </button>
-              <button onClick={() => setReleaseShown(true)}>Mitä uutta (versio {VERSION})</button>
+              <button onClick={() => changeSound({ ...sound, effects: !sound.effects })}>{sound.effects ? '☑' : '☐'} Äänet</button>
+              <button onClick={() => changeSound({ ...sound, music: !sound.music })}>{sound.music ? '☑' : '☐'} Musiikki</button>
+              <button onClick={() => setReleaseShown(RELEASES)}>Mitä uutta (versio {VERSION})</button>
               <button onClick={onQuit}>Päävalikkoon</button>
             </div>
           )}
@@ -201,6 +234,8 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
       <main className="game-main">
         <WorldMap
           ships={state.ships}
+          rivals={state.rivals}
+          offices={state.offices}
           day={state.day}
           clock={clock}
           homePortId={state.homePortId}
@@ -239,7 +274,9 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
               }}
               onPreview={(to, shipId) => setPreviewTo(to ? { to, shipId } : null)}
               onHire={(shipId, captainId) => act(() => hireCaptain(state, shipId, captainId))}
-              onOrders={setOrdersFor}
+              onOrders={(id) => setOrdersFor([id])}
+              onUpgrade={(shipId, id) => act(() => installUpgrade(state, shipId, id))}
+              onOffice={(portId, open) => act(() => (open ? openOffice(state, portId) : closeOffice(state, portId)))}
             />
           ) : selection?.kind === 'ship' ? (
             <ShipPanel
@@ -248,7 +285,11 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
               clock={clock}
               onClose={() => setSelection(null)}
               onSelectPort={(id) => setSelection({ kind: 'port', id })}
-              onOrders={setOrdersFor}
+              onOrders={(id) => setOrdersFor([id])}
+              onRename={(id) => {
+                const name = window.prompt('Laivan uusi nimi', state.ships.find((x) => x.id === id)?.name)
+                if (name !== null) act(() => renameShip(state, id, name))
+              }}
               onDismissCaptain={(shipId) => {
                 const c = state.ships.find((x) => x.id === shipId)?.captain
                 if (c && window.confirm(`Erotetaanko kapteeni ${c.name}? Kokemus menetetään.`)) act(() => dismissCaptain(state, shipId))
@@ -272,6 +313,8 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
                 {(
                   [
                     ['fleet', 'Laivasto'],
+                    ['lines', 'Sopimukset'],
+                    ['rivals', 'Kilpailijat'],
                     ['goals', 'Tavoitteet'],
                     ['finance', 'Talous'],
                     ['log', 'Tapahtumat'],
@@ -285,10 +328,34 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
               {rootTab === 'fleet' && (
                 <FleetPanel
                   state={state}
+                  onOrders={setOrdersFor}
                   onSelectShip={(id) => {
                     const s = state.ships.find((x) => x.id === id)
                     setSelection(s?.portId ? { kind: 'port', id: s.portId } : { kind: 'ship', id })
                   }}
+                />
+              )}
+              {rootTab === 'lines' && (
+                <ContractsPanel
+                  state={state}
+                  onAccept={(id) => act(() => acceptLine(state, id)) && flash('Linjasopimus solmittu.')}
+                  onCancel={(id) => {
+                    const l = state.lines.find((x) => x.id === id)
+                    if (l && window.confirm(`Irtisanotaanko sopimus (${l.customer})? Se maksaa ${fmtMoney(cancelFee(l))}, ja maineesi laskee.`)) act(() => cancelLine(state, id))
+                  }}
+                  onSelectPort={(id) => setSelection({ kind: 'port', id })}
+                />
+              )}
+              {rootTab === 'rivals' && (
+                <RivalsPanel
+                  state={state}
+                  onBid={(id, bid) =>
+                    act(() => {
+                      const r = placeBid(state, id, bid)
+                      flash(r.won ? 'Voitit huutokaupan! Laiva on nyt sinun.' : 'Joku muu tarjosi enemmän.')
+                      return r.state
+                    })
+                  }
                 />
               )}
               {rootTab === 'goals' && <GoalsPanel state={state} />}
@@ -301,11 +368,12 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
         </aside>
       </main>
 
-      {releaseShown && (
+      {releaseShown.length > 0 && (
         <ReleaseDialog
+          releases={releaseShown}
           onClose={() => {
             markReleaseSeen(VERSION)
-            setReleaseShown(false)
+            setReleaseShown([])
           }}
         />
       )}
@@ -317,11 +385,23 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
           to={pending.to}
           contract={pending.contract}
           onCancel={() => setPending(null)}
-          onConfirm={(pace) => {
+          onNegotiate={(ask) =>
+            act(() => {
+              const p = pending
+              const from = state.ships.find((x) => x.id === p.shipId)!.portId!
+              const r = negotiate(state, from, p.contract!.id, ask)
+              flash(r.result === 'yes' ? 'Asiakas suostui ehdotukseesi.' : r.result === 'no' ? 'Asiakas ei suostunut. Alkuperäiset ehdot ovat voimassa.' : 'Asiakas vetäytyi, ja rahti meni sivu suun.')
+              setPending(r.result === 'lost' ? null : { ...p, contract: portOffers(r.state, from).find((o) => o.id === p.contract!.id) ?? null })
+              return r.state
+            })
+          }
+          onConfirm={(pace, extras) => {
             const p = pending
             setPending(null)
             setPreviewTo(null)
-            act(() => (p.contract ? acceptOffer(state, p.shipId, p.contract.id, pace) : depart(state, p.shipId, p.to, null, pace)))
+            const left = act(() => (p.contract ? acceptOffer(state, p.shipId, p.contract.id, pace, extras) : depart(state, p.shipId, p.to, null, pace)))
+            if (!left) return
+            play('horn')
             setSelection({ kind: 'ship', id: p.shipId })
             if (!running) flash('Laiva lähti. Käynnistä aika ▶-painikkeesta.')
           }}
@@ -341,11 +421,11 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
           onConfirm={(name, loan) => {
             const p = purchase
             setPurchase(null)
-            act(() => {
+            const done = act(() => {
               const funded = loan > 0 ? borrow(state, loan) : state
-              return p.listingId ? buyUsedShip(funded, p.listingId, name) : buyNewShip(funded, p.portId, p.typeId, name)
+              return p.listingId ? buyUsedShip(funded, p.listingId, name) : orderShip(funded, p.portId, p.typeId, name)
             })
-            flash(`${name.trim()} liittyi laivastoon!`)
+            if (done) flash(p.listingId ? `${name.trim()} liittyi laivastoon!` : `${name.trim()} on tilattu. Kerromme, kun laiva on valmis.`)
           }}
         />
       )}
@@ -353,14 +433,14 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
       {ordersFor && (
         <OrdersDialog
           state={state}
-          shipId={ordersFor}
+          shipIds={ordersFor}
           onCancel={() => setOrdersFor(null)}
           onSave={(o) => {
-            const id = ordersFor
+            const ids = ordersFor
             setOrdersFor(null)
-            act(() => setOrders(state, id, o))
-            setIdleQueue((q) => q.filter((n) => n.shipId !== id))
-            flash(o ? (running ? 'Automaattiohjaus käynnissä.' : 'Automaattiohjaus käynnissä. Käynnistä aika ▶-painikkeesta.') : 'Laiva on taas käsiohjauksessa.')
+            act(() => ids.reduce((s, id) => (o || s.ships.find((x) => x.id === id)?.orders ? setOrders(s, id, o) : s), state))
+            setIdleQueue((q) => q.filter((n) => !ids.includes(n.shipId)))
+            flash(o ? (running ? 'Automaattiohjaus käynnissä.' : 'Automaattiohjaus käynnissä. Käynnistä aika ▶-painikkeesta.') : ids.length > 1 ? 'Laivat ovat taas käsiohjauksessa.' : 'Laiva on taas käsiohjauksessa.')
           }}
         />
       )}
@@ -386,7 +466,7 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
         )
       })()}
 
-      {idleQueue.length > 0 && !state.pendingEvent && dockQueue.length === 0 && awards.length === 0 && yearShown === null && !state.bankrupt && (() => {
+      {idleQueue.length > 0 && !state.pendingEvent && dockQueue.length === 0 && awards.length === 0 && yearShown === null && !endShown && !state.bankrupt && (() => {
         const items = idleQueue.filter((n) => state.ships.some((s) => s.id === n.shipId && s.portId))
         const close = () => setIdleQueue([])
         const show = (portId: string, shipId: string) => {
@@ -444,6 +524,8 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
         />
       )}
 
+      {endShown && awards.length === 0 && yearShown === null && !state.pendingEvent && <EndDialog state={state} onClose={() => setEndShown(false)} onQuit={onQuit} />}
+
       {state.bankrupt && (
         <div className="modal-back">
           <div className="modal" role="alertdialog" aria-modal="true">
@@ -459,6 +541,7 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
               <dt>Rahtitulot yhteensä</dt>
               <dd>{fmtMoney(state.ledger.revenue)}</dd>
             </dl>
+            <ScoreTable state={state} />
             <p className="hint">Voit ladata aiemman tallennustiedoston tai aloittaa uuden pelin päävalikosta.</p>
             <div className="row end">
               <button onClick={() => fileRef.current?.click()}>Lataa tallennus…</button>
@@ -488,6 +571,7 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
             clock.reset()
             setAwards([])
             setYearShown(null)
+            setEndShown(false)
             setDockQueue([])
             setIdleQueue([])
             setPreviewTo(null)
@@ -535,7 +619,9 @@ function noticeLines(state: GameState, notices: IdleNotice[]): NoticeLine[] {
       text:
         n.reason === 'arrived'
           ? `${ship.name} saapui satamaan ${port} ja odottaa uutta rahtia.`
-          : `${ship.name} on korjattu satamassa ${port} ja on valmis lähtöön.`,
+          : n.reason === 'delivered'
+            ? `${ship.name} on valmistunut telakalta ja odottaa satamassa ${port}.`
+            : `${ship.name} on valmis telakalta satamassa ${port}. Laiva voi lähteä.`,
     })
   }
   for (const [portId, ships] of waiting) {

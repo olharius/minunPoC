@@ -1,9 +1,11 @@
 import { fmtDay, fmtMoney, fmtNum } from '../../game/format'
 import { MILESTONES } from '../../game/milestones'
+import { getScenario, score } from '../../game/scenarios'
 import type { GameState } from '../../game/types'
 
 /** Milestones: reached ones with their date, the rest with progress bars, nearest first. */
 export function GoalsPanel({ state }: { state: GameState }) {
+  const sc = getScenario(state.scenario.id)
   const done = new Map(state.milestones.map((m) => [m.id, m.day]))
   const rows = MILESTONES.map((m) => {
     const [now, target] = m.progress(state)
@@ -15,6 +17,12 @@ export function GoalsPanel({ state }: { state: GameState }) {
 
   return (
     <div>
+      <div className="tip">
+        <strong>{sc.title}:</strong> {sc.goal}
+        {state.scenario.result === 'won' && ' Tavoite on saavutettu.'}
+        {state.scenario.result === 'lost' && ' Aika loppui kesken.'}
+        <div className="muted">Pisteet nyt: {score(state).total}</div>
+      </div>
       <p className="muted">
         Saavutettu {reached.length} / {MILESTONES.length}. Jokaisesta virstanpylväästä saa rahapalkinnon.
       </p>

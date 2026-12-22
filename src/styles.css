@@ -372,3 +372,32 @@ label.check input { width: auto; margin: 0; }
 .offer-mid.neg {
   color: #b3261e;
 }
+
+/* ---------- contracts, competitors, results ---------- */
+.panel > .tabs { flex-wrap: wrap; }
+.offer.line { border-color: #6fa78a; background: #f1f8f2; }
+.offer-actions { gap: 6px; align-items: center; flex-wrap: wrap; }
+.offer-mid.extra { color: #a4510c; font-weight: 600; }
+.reputation dd { display: flex; align-items: center; gap: 8px; }
+.reputation .progress { flex: 1; margin: 0; }
+.ranking, .scores { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ranking li { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 0.88rem; background: #fffaf0; }
+.ranking li.own { border-color: var(--accent); background: #fff1e6; }
+.rival-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--ink); margin-right: 4px; }
+.scores small { display: block; }
+.rival-ship { opacity: 0.9; }
+.rival-ship .hull { stroke: #14222e; stroke-width: 0.8; }
+.rival-ship .bridge { fill: #fff; }
+.port.office .dot { stroke: var(--accent); stroke-width: 2.6; }
+.more { margin-top: 8px; font-size: 0.9rem; }
+.more summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+.more .hint { margin: 6px 0; }
+.upgrade { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.upgrade button, .upgrade .pos { flex: none; }
+.fleet-tools { margin-top: 8px; }
+.fleet-tools select { padding: 0.35rem 0.5rem; font-size: 0.85rem; }
+.fleet li.picked { outline: 2px solid var(--accent); }
+.slot { display: flex; gap: 6px; align-items: stretch; }
+.slot > button:first-child { flex: 1; text-align: left; }
+.slot .save-warning { flex: 1; margin: 0; }
+.start-card h2 { margin: 0; font-size: 1.2rem; }

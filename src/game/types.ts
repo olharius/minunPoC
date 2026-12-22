@@ -14,6 +14,8 @@ export interface Contract {
   deadlineDay: number
   /** Express job: tight deadline, better pay, stiffer penalty. */
   express?: boolean
+  /** Cargo under a line contract (see lines.ts). */
+  lineId?: string
   /** Contract penalty per day late, dollars (older saves: see `penaltyPerDay`). */
   penaltyPerDay?: number
 }
@@ -28,6 +30,12 @@ export interface Voyage {
   /** May be fractional; the ship docks on the first whole day at or after it. */
   arriveDay: number
   contract: Contract | null
+  /** Smaller lots taken along to the same port. */
+  extras?: Contract[]
+  /** What the voyage has cost so far, dollars (fuel, crew, canals). */
+  cost?: number
+  /** Fuel price at departure, to value what is burned. */
+  fuelRate?: number
   /** Took the way round because the ship is too wide for the Panama Canal. */
   avoidPanama?: boolean
   /** Share of the freight pay still earned (cargo damage lowers it). */
@@ -51,7 +59,7 @@ export interface Voyage {
 export interface VoyageHold {
   from: number
   until: number
-  reason: 'repair' | 'service' | 'pirates' | 'rescue' | 'ice'
+  reason: 'repair' | 'service' | 'pirates' | 'rescue' | 'ice' | 'loading'
 }
 
 export interface EventOption {
@@ -96,10 +104,101 @@ export interface ShipOrders {
   /** Regions the ship works in (port regions); empty = the whole world. */
   regions: string[]
   pace: Pace
+  /** Serve this line contract only. */
+  lineId?: string
   /** Go to dry dock by itself when worn. */
   autoRepair: boolean
   /** Day the ship began waiting for a good offer (internal). */
   waitingSince?: number
+}
+
+/** Terms of a line contract: a customer's cargo every 30 days. */
+export interface LineTerms {
+  id: string
+  customer: string
+  cargoId: string
+  from: string
+  to: string
+  /** Tonnes to load in each period. */
+  tonnes: number
+  /** Number of 30-day periods. */
+  periods: number
+  payPerTonne: number
+}
+
+export interface LineOffer extends LineTerms {
+  /** Reputation needed in the region the cargo leaves from. */
+  minReputation: number
+  /** The same customer again after a contract that went well. */
+  renewal?: boolean
+}
+
+export interface LineContract extends LineTerms {
+  /** The first period starts here; loading may begin earlier. */
+  startDay: number
+  /** Periods finished. */
+  done: number
+  /** Tonnes loaded in the current period. */
+  loaded: number
+  /** Periods that fell short. */
+  missed: number
+  /** An urgent extra lot the customer asked for. */
+  extra?: { tonnes: number; payPerTonne: number; untilDay: number }
+}
+
+export interface RivalShip {
+  id: string
+  typeId: string
+  from: string
+  to: string
+  departDay: number
+  arriveDay: number
+}
+
+/** A computer-run competitor (see rivals.ts for who they are). */
+export interface Rival {
+  id: string
+  worth: number
+  /** Ships in all; only some of them are drawn on the map. */
+  fleet: number
+  ships: RivalShip[]
+}
+
+/** A ship from a competitor in trouble, sold to the best sealed bid. */
+export interface Auction {
+  id: string
+  sellerId: string
+  typeId: string
+  name: string
+  portId: string
+  condition: number
+  builtDay: number
+  value: number
+  untilDay: number
+}
+
+/** A ship being built. */
+export interface Newbuild {
+  id: string
+  typeId: string
+  name: string
+  portId: string
+  readyDay: number
+  price: number
+}
+
+export type UpgradeId = 'engine' | 'tank' | 'ice'
+
+export interface RouteStat {
+  trips: number
+  profit: number
+  lastDay: number
+}
+
+export interface ScenarioState {
+  id: string
+  /** Set once the scenario has ended; the game may go on after that. */
+  result?: 'won' | 'lost' | 'finished'
 }
 
 export type Difficulty = 'easy' | 'normal' | 'hard'
@@ -123,6 +222,11 @@ export interface OwnedShip {
   builtDay: number
   /** Freight pay earned by the ship, after contract penalties (for the year review). */
   earned?: number
+  /** All income less all costs of the ship in this company. */
+  profit?: number
+  upgrades?: UpgradeId[]
+  /** In dock to be upgraded, not repaired. */
+  upgrading?: boolean
   /** What was paid for a second-hand ship and in which condition; limits its resale value. */
   boughtUsed?: { price: number; condition: number }
   captain?: Captain
@@ -167,6 +271,8 @@ export interface CompanyStats {
   portsVisited: string[]
   canalsUsed: string[]
   rescues: number
+  linesDone: number
+  auctionsWon: number
 }
 
 export interface MilestoneDone {
@@ -215,6 +321,23 @@ export interface GameState {
   difficulty: Difficulty
   /** Own recent traffic per market ("region|cargo class"); lowers prices there (see saturation.ts). */
   pressure: Record<string, number>
+  /** Reputation by region, 0–100. */
+  reputation: Record<string, number>
+  lines: LineContract[]
+  /** Line offers taken this month (by the player or a competitor). */
+  takenLines: string[]
+  /** Customers who want to go on, until the given day. */
+  renewals: (LineOffer & { untilDay: number })[]
+  /** Offices by port id: the day each was opened. */
+  offices: Record<string, number>
+  /** How negotiations over this week's offers went. */
+  negotiated: Record<string, 'pay' | 'time' | 'no'>
+  rivals: Rival[]
+  auctions: Auction[]
+  newbuilds: Newbuild[]
+  /** Results by route ("from|to"). */
+  routeStats: Record<string, RouteStat>
+  scenario: ScenarioState
   /** Offer ids already taken this market week. */
   takenOffers: string[]
   log: LogEntry[]

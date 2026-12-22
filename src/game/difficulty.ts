@@ -21,6 +21,10 @@ export interface DifficultyRules {
   autopilotRank: number
   /** Whether automated ships get express jobs. */
   autopilotExpress: boolean
+  /** How fast competitors grow. */
+  rivalGrowth: number
+  /** Multiplier on the final score. */
+  score: number
 }
 
 export const DIFFICULTIES: DifficultyRules[] = [
@@ -34,6 +38,8 @@ export const DIFFICULTIES: DifficultyRules[] = [
     loanRate: 0.09,
     autopilotRank: 0,
     autopilotExpress: true,
+    rivalGrowth: 0.8,
+    score: 0.8,
   },
   {
     id: 'normal',
@@ -45,6 +51,8 @@ export const DIFFICULTIES: DifficultyRules[] = [
     loanRate: 0.09,
     autopilotRank: 0.35,
     autopilotExpress: false,
+    rivalGrowth: 1,
+    score: 1,
   },
   {
     id: 'hard',
@@ -56,6 +64,8 @@ export const DIFFICULTIES: DifficultyRules[] = [
     loanRate: 0.12,
     autopilotRank: 0.5,
     autopilotExpress: false,
+    rivalGrowth: 1.25,
+    score: 1.4,
   },
 ]
 

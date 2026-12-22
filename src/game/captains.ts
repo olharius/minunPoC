@@ -1,6 +1,7 @@
 import { getPort } from '../data/ports'
 import { getShipType } from '../data/shipTypes'
 import { ageCostFactor, shipAge } from './aging'
+import { upgradeEffects } from './upgrades'
 import { monthOf } from './calendar'
 import { fmtMoney } from './format'
 import { hashString, rng } from './rng'
@@ -47,8 +48,14 @@ export interface ShipMods {
 
 export const NO_MODS: ShipMods = { speed: 1, fuel: 1, wear: 1, engine: 1, storm: 1, hijack: 1, payBonus: 0 }
 
-export function captainMods(ship: Pick<OwnedShip, 'captain'>): ShipMods {
-  const c = ship.captain
+/** What the captain and the ship's own improvements do together. */
+export function captainMods(ship: Pick<OwnedShip, 'captain' | 'upgrades'>): ShipMods {
+  const m = traitMods(ship.captain)
+  const u = upgradeEffects(ship)
+  return { ...m, fuel: m.fuel * u.fuel, storm: m.storm * u.storm }
+}
+
+function traitMods(c: Captain | undefined): ShipMods {
   if (!c) return NO_MODS
   const L = c.level
   switch (c.trait) {

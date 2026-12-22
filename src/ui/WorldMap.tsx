@@ -5,9 +5,10 @@ import type { GeometryCollection, Topology } from 'topojson-specification'
 import landTopo from 'world-atlas/land-110m.json'
 import { PORTS, type Port } from '../data/ports'
 import type { Route } from '../data/routes'
-import type { OwnedShip } from '../game/types'
+import type { OwnedShip, Rival } from '../game/types'
 import { dayOfDate, yearAt } from '../game/calendar'
 import { portOpen } from '../game/timeline'
+import { RivalShips } from './RivalShips'
 import { SeaRoute, SeaShip } from './SeaShips'
 import { MAP_H as H, MAP_W as W, projection } from './projection'
 import type { Clock } from './useClock'
@@ -57,6 +58,9 @@ function spanOf(pointers: Map<number, { x: number; y: number }>): Span {
 
 interface Props {
   ships: OwnedShip[]
+  rivals: Rival[]
+  /** Ports with an own office. */
+  offices: Record<string, number>
   day: number
   /** Moves the ships between days without re-rendering the map. */
   clock: Clock
@@ -73,7 +77,7 @@ function lineD(points: [number, number][]): string {
   return path({ type: 'LineString', coordinates: points }) ?? ''
 }
 
-export function WorldMap({ ships, day, clock, homePortId, selectedPortId, selectedShipId, preview, onSelectPort, onSelectShip }: Props) {
+export function WorldMap({ ships, rivals, offices, day, clock, homePortId, selectedPortId, selectedShipId, preview, onSelectPort, onSelectShip }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   // Fingers (or the mouse button) on the map now, in client coordinates.
@@ -243,6 +247,7 @@ export function WorldMap({ ships, day, clock, homePortId, selectedPortId, select
       >
         <BaseMap />
 
+        <RivalShips rivals={rivals} k={k} day={day} clock={clock} />
         {atSea.map((ship) => (
           <SeaRoute key={ship.id} voyage={ship.voyage!} selected={ship.id === selectedShipId} k={k} day={day} clock={clock} />
         ))}
@@ -258,7 +263,7 @@ export function WorldMap({ ships, day, clock, homePortId, selectedPortId, select
             <g
               key={p.id}
               data-port={p.id}
-              className={`port${selected ? ' selected' : ''}${p.id === homePortId ? ' home' : ''}`}
+              className={`port${selected ? ' selected' : ''}${p.id === homePortId ? ' home' : ''}${p.id in offices ? ' office' : ''}`}
               transform={`translate(${x},${y})`}
             >
               <circle r={Math.max(r * 1.8, 9 / k)} className="hit" />

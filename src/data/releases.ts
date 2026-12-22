@@ -9,6 +9,47 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '1.5',
+    title: 'Tarina ja viimeistely',
+    changes: [
+      'Uuden pelin voi aloittaa skenaariolla, jossa on tavoite ja määräaika. Vapaa peli jatkuu vuoden 2025 loppuun.',
+      'Pelin päättyessä saat pisteet, ja parhaat tulokset jäävät ennätyslistalle.',
+      'Aikajana ulottuu vuoteen 2025: mukana ovat päästömaksut ja uudet vähäpäästöiset laivat.',
+      'Kolme tallennuspaikkaa, joten uusi peli ei enää korvaa vanhaa.',
+      'Äänet ja musiikki. Voit kytkeä ne pois valikosta.',
+    ],
+  },
+  {
+    version: '1.4',
+    title: 'Laivasto ja lasti',
+    changes: [
+      'Laivaan voi ottaa täydennyslasteja samaan satamaan, kun päälasti jättää tilaa.',
+      'Telakalla voi asentaa säästökoneen, isomman tankin ja jäävahvistuksen.',
+      'Uusi laiva rakennetaan tilauksesta, ja se valmistuu vasta kuukausien päästä.',
+      'Laivaston voi järjestää ja rajata, laivat voi nimetä uudelleen, ja monelle laivalle voi antaa saman käskyn kerralla.',
+      'Näet tuloksen laivoittain ja reiteittäin.',
+    ],
+  },
+  {
+    version: '1.3',
+    title: 'Kilpailijat',
+    changes: [
+      'Neljä kilpailevaa varustamoa purjehtii kartalla, vie rahteja ja painaa hintoja kotialueellaan.',
+      'Kilpailijat-välilehdellä on sijoituslista ja huutokaupat, joissa myydään vaikeuksiin joutuneen kilpailijan laivoja.',
+      'Uusia tavoitteita, kuten nousu maailman suurimmaksi varustamoksi.',
+    ],
+  },
+  {
+    version: '1.2',
+    title: 'Asiakkaat ja maine',
+    changes: [
+      'Maine kasvaa alueittain, kun toimitat ajallaan. Hyvä maine tuo parempia hintoja ja lisää tarjouksia.',
+      'Linjasopimuksessa kuljetat sovitun määrän joka kuukausi kiinteään hintaan. Laivan voi antaa linjalle automaatilla.',
+      'Voit avata konttoreita satamiin: ne tuovat lisää rahteja ja alennusta satamamaksuista.',
+      'Rahdin hinnasta tai aikataulusta voi neuvotella, mutta asiakas voi myös vetäytyä.',
+    ],
+  },
+  {
     version: '1.1',
     title: 'Kovempi markkina',
     changes: [
@@ -22,3 +63,9 @@ export const RELEASES: Release[] = [
 ]
 
 export const VERSION = RELEASES[0].version
+
+/** Versions newer than the one last seen; all of them when none was. */
+export function newReleases(seen: string | null): Release[] {
+  const i = RELEASES.findIndex((r) => r.version === seen)
+  return i < 0 ? RELEASES : RELEASES.slice(0, i)
+}

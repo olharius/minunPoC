@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PORTS } from '../data/ports'
 import { getShipType, SHIP_TYPES } from '../data/shipTypes'
 import { distanceNm } from './geo'
+import { loadScores, recordScore } from './highscores'
 import { currentDate, newGame } from './newGame'
 import { loadFromBrowser, parseSave, saveToBrowser, toSaveFile } from './save'
 
@@ -56,6 +57,30 @@ describe('browser storage', () => {
     expect(loadFromBrowser().save?.state).toEqual(g)
     fake(true)
     expect(saveToBrowser(g)).toBe(false)
+  })
+
+  it('keeps the save slots apart, with old saves in the first', () => {
+    const data = fake()
+    const a = newGame('A', 'helsinki', 'B')
+    const b = newGame('Toinen', 'london', 'C')
+    data.set('minunpoc.autosave', JSON.stringify(toSaveFile(a)))
+    saveToBrowser(b, 2)
+    expect(loadFromBrowser(1).save?.state.companyName).toBe('A')
+    expect(loadFromBrowser(2).save?.state.companyName).toBe('Toinen')
+    expect(loadFromBrowser(3).save).toBeNull()
+  })
+
+  it('lists the best results once per game', () => {
+    fake()
+    const g = newGame('A', 'helsinki', 'B')
+    recordScore(g)
+    expect(loadScores()).toEqual([])
+    const ended = { ...g, scenario: { ...g.scenario, result: 'finished' as const } }
+    recordScore(ended)
+    recordScore(ended)
+    recordScore({ ...ended, seed: g.seed + 1, money: 90_000_000 })
+    expect(loadScores()).toHaveLength(2)
+    expect(loadScores()[0].points).toBeGreaterThan(loadScores()[1].points)
   })
 
   it('keeps a copy of a save it cannot read before a new game replaces it', () => {

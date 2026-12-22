@@ -3,7 +3,7 @@ import { getShipType, type ShipType } from '../data/shipTypes'
 import { ageValueFactor, maxCondition, shipAge } from './aging'
 import { dayOfDate, MONTH, monthOf } from './calendar'
 import { availableShipTypes, portOpen, shipTypeAvailable } from './timeline'
-import { fmtMoney } from './format'
+import { fmtDay, fmtMoney } from './format'
 import { fleetNameKeys, isNameTaken, nameKey, uniqueName } from './names'
 import { hashString, rng } from './rng'
 import { addLog as log, clone, getShip } from './state'
@@ -23,6 +23,7 @@ const RESALE_SHARE = 0.92
 
 /** Share of the new price by condition: 20 % for a wreck up to 80 % for a ship in perfect shape. */
 const conditionShare = (condition: number) => 0.2 + 0.6 * (condition / 100)
+const NEW_SHIP_SHARE = conditionShare(100)
 
 /**
  * What the ship sells for; age and wear lower it. A ship bought second-hand is an older hull: its value
@@ -41,8 +42,10 @@ export function shipValue(ship: Pick<OwnedShip, 'typeId' | 'condition' | 'bought
   return Math.min(value, Math.floor(limit / 10000) * 10000)
 }
 
+/** Ships and what has been paid for ships on order. */
 export function fleetValue(state: GameState): number {
-  return state.ships.reduce((s, x) => s + shipValue(x, state.day), 0)
+  const onOrder = state.newbuilds.reduce((s, x) => s + x.price * NEW_SHIP_SHARE, 0)
+  return state.ships.reduce((s, x) => s + shipValue(x, state.day), onOrder)
 }
 
 export interface Repair {
@@ -122,7 +125,7 @@ export function checkShipName(state: GameState, name: string, exceptShipId?: str
   if (isNameTaken(state, name, exceptShipId)) throw new Error(`Laivastossa on jo laiva nimeltä ${name.trim()}. Valitse toinen nimi.`)
 }
 
-function addShip(s: GameState, t: ShipType, name: string, portId: string, condition: number, builtDay: number): OwnedShip {
+export function addShip(s: GameState, t: ShipType, name: string, portId: string, condition: number, builtDay: number): OwnedShip {
   const ship: OwnedShip = {
     id: `s${s.nextId++}`,
     name: name.trim().replace(/\s+/g, ' '),
@@ -145,15 +148,41 @@ function pay(s: GameState, amount: number) {
   s.money -= amount
 }
 
-export function buyNewShip(state: GameState, portId: string, typeId: string, name: string): GameState {
+/** Days the yard needs; big ships take longer. */
+export function buildDays(t: ShipType): number {
+  return Math.round(Math.min(150, 40 + t.price / 1_000_000))
+}
+
+/** Orders a new ship. It is paid now and delivered to the same port when ready. */
+export function orderShip(state: GameState, portId: string, typeId: string, name: string): GameState {
   if (!sellsNewShips(portId)) throw new Error('Tässä satamassa ei myydä uusia laivoja.')
   checkShipName(state, name)
   const s = clone(state)
   const t = getShipType(typeId)
   if (!shipTypeAvailable(t, s.day)) throw new Error('Tätä laivatyyppiä ei vielä rakenneta.')
   pay(s, t.price)
-  const ship = addShip(s, t, name, portId, 100, s.day)
-  log(s, { kind: 'shipyard', text: `Ostettiin uusi ${t.name.toLowerCase()} ${ship.name} (${getPort(portId).name}).`, amount: -t.price })
+  const readyDay = s.day + buildDays(t)
+  s.newbuilds.push({ id: `n${s.nextId++}`, typeId, name: name.trim().replace(/\s+/g, ' '), portId, readyDay, price: t.price })
+  log(s, { kind: 'shipyard', text: `Tilattiin uusi ${t.name.toLowerCase()} ${name.trim()} (${getPort(portId).name}). Valmis ${fmtDay(s, readyDay)}.`, amount: -t.price })
+  return s
+}
+
+/** Hand over ships the yards finish today. Mutates `s`. */
+export function deliverNewbuilds(s: GameState) {
+  for (const n of s.newbuilds.filter((x) => s.day >= x.readyDay)) {
+    const ship = addShip(s, getShipType(n.typeId), n.name, n.portId, 100, s.day)
+    log(s, { kind: 'shipyard', text: `Telakka luovutti uuden laivan: ${ship.name} (${getPort(n.portId).name}).` })
+  }
+  s.newbuilds = s.newbuilds.filter((x) => s.day < x.readyDay)
+}
+
+export function renameShip(state: GameState, shipId: string, name: string): GameState {
+  checkShipName(state, name, shipId)
+  const s = clone(state)
+  const ship = getShip(s, shipId)
+  const before = ship.name
+  ship.name = name.trim().replace(/\s+/g, ' ')
+  if (ship.name !== before) log(s, { kind: 'info', text: `${before} sai uuden nimen: ${ship.name}.` })
   return s
 }
 
@@ -196,6 +225,7 @@ export function startRepair(state: GameState, shipId: string): GameState {
   if (q.points <= 0) throw new Error('Laiva on jo niin hyvässä kunnossa kuin telakka sen saa.')
   pay(s, q.cost)
   s.ledger.repairs += q.cost
+  ship.profit = (ship.profit ?? 0) - q.cost
   ship.dockUntil = s.day + q.days
   log(s, { kind: 'shipyard', text: `${ship.name} telakoitiin korjattavaksi ${q.days} päiväksi (${fmtMoney(q.cost)}).`, amount: -q.cost })
   return s
@@ -206,6 +236,11 @@ export function finishRepairs(s: GameState) {
   for (const ship of s.ships) {
     if (ship.dockUntil !== null && s.day >= ship.dockUntil) {
       ship.dockUntil = null
+      if (ship.upgrading) {
+        delete ship.upgrading
+        log(s, { kind: 'shipyard', text: `${ship.name} on paranneltu ja valmis lähtöön.` })
+        continue
+      }
       ship.condition = Math.max(ship.condition, maxCondition(ship, s.day))
       log(s, { kind: 'shipyard', text: `${ship.name} on korjattu ja valmis lähtöön.` })
     }

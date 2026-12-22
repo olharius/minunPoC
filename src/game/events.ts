@@ -1,10 +1,11 @@
 import { pointAlong, voyageRoute } from '../data/routes'
-import { getShipType } from '../data/shipTypes'
 import { effectiveFuelPerDay, fuelPrice, latePenalty, paceInfo, sizeFactor } from './economy'
 import { captainMods } from './captains'
 import { shipValue } from './fleet'
 import { fmtMoney } from './format'
 import { hashString, rng } from './rng'
+import { voyageCargo } from './topups'
+import { hasUpgrade, typeOf } from './upgrades'
 import { addLog as log, clone } from './state'
 import type { GameState, OwnedShip } from './types'
 import { activeHold, holdShip, shiftArrival as shiftArrivalOf, voyageProgress } from './voyage'
@@ -74,7 +75,7 @@ export function shiftArrival(ship: OwnedShip, day: number, days: number) {
 }
 
 function costFor(ship: OwnedShip, base: number) {
-  return Math.round((base * sizeFactor(getShipType(ship.typeId))) / 1000) * 1000
+  return Math.round((base * sizeFactor(typeOf(ship))) / 1000) * 1000
 }
 
 export interface RushOffer {
@@ -91,7 +92,7 @@ export interface RushOffer {
 export function rushOffer(s: GameState, ship: OwnedShip): RushOffer | null {
   const v = ship.voyage
   if (!v?.contract || (v.pace ?? 'normal') === 'full' || activeHold(v, s.day)) return null
-  const t = getShipType(ship.typeId)
+  const t = typeOf(ship)
   const left = v.arriveDay - s.day
   const cur = paceInfo(v.pace)
   const full = paceInfo('full')
@@ -183,7 +184,7 @@ export function rollSeaEvents(s: GameState) {
       }
       continue
     }
-    if (!seen.has('ice') && ICY_PORTS.has(v.to) && iceSeason(s.day) && v.arriveDay - s.day < 3 && r.next() < P_ICE) {
+    if (!seen.has('ice') && !hasUpgrade(ship, 'ice') && ICY_PORTS.has(v.to) && iceSeason(s.day) && v.arriveDay - s.day < 3 && r.next() < P_ICE) {
       const fee = costFor(ship, 20000)
       s.pendingEvent = {
         kind: 'ice',
@@ -360,6 +361,7 @@ export function eventOutlook(s: GameState): { ship: OwnedShip; options: OptionOu
   if (!ev || !ship?.voyage) return null
   const v = ship.voyage
   const c = v.contract
+  const cargo = voyageCargo(v)
   const outcome = (delay: number, cost = 0, cargoShare = 0, reward = 0, fuel = 0): Outcome => {
     const arriveDay = Math.ceil(v.arriveDay + delay)
     const lateDays = c ? Math.max(0, arriveDay - c.deadlineDay) : null
@@ -367,9 +369,9 @@ export function eventOutlook(s: GameState): { ship: OwnedShip; options: OptionOu
       delay,
       arriveDay,
       lateDays,
-      penalty: c && lateDays ? latePenalty(c, lateDays) : 0,
+      penalty: cargo.reduce((sum, x) => sum + latePenalty(x, arriveDay - x.deadlineDay), 0),
       cost,
-      cargoLoss: c ? Math.round(c.pay * (v.payFactor ?? 1) * cargoShare) : 0,
+      cargoLoss: c ? Math.round(cargo.reduce((sum, x) => sum + x.pay, 0) * (v.payFactor ?? 1) * cargoShare) : 0,
       reward,
       fuel,
     }

@@ -1,13 +1,14 @@
 import { getPort, PORTS } from '../data/ports'
 import { routeFor } from '../data/routes'
-import { getShipType } from '../data/shipTypes'
 import { MARKET_WEEK } from './calendar'
 import { rules } from './difficulty'
 import { fuelForVoyage, voyageEstimate } from './economy'
 import { captainMods } from './captains'
 import { canRepairAt, repairQuote, startRepair } from './fleet'
 import { portOpen } from './timeline'
+import { lineLoads } from './lines'
 import { offerFits, portOffers } from './market'
+import { typeOf } from './upgrades'
 import { depart } from './sim'
 import { addLog as log, clone, getShip } from './state'
 import type { Contract, GameState, OwnedShip, ShipOrders } from './types'
@@ -30,7 +31,7 @@ export function setOrders(state: GameState, shipId: string, orders: ShipOrders |
   const s = clone(state)
   const ship = getShip(s, shipId)
   if (orders) {
-    ship.orders = { regions: [...orders.regions], pace: orders.pace, autoRepair: orders.autoRepair }
+    ship.orders = { regions: [...orders.regions], pace: orders.pace, autoRepair: orders.autoRepair, ...(orders.lineId && { lineId: orders.lineId }) }
     log(s, { kind: 'info', text: `${ship.name} siirtyi automaattiohjaukseen.` })
   } else {
     delete ship.orders
@@ -50,13 +51,13 @@ export interface OrderChoice {
  * The job the broker finds for an automated ship: on time, inside the area and
  * profitable. Except at the easy level the best ones are left for the player.
  */
-export function brokerOffer(s: GameState, ship: OwnedShip, orders: ShipOrders): OrderChoice | null {
+export function brokerOffer(s: GameState, ship: OwnedShip, orders: ShipOrders, to?: string): OrderChoice | null {
   if (!ship.portId) return null
-  const t = getShipType(ship.typeId)
+  const t = typeOf(ship)
   const { autopilotRank, autopilotExpress } = rules(s)
   const found: OrderChoice[] = []
   for (const o of portOffers(s, ship.portId)) {
-    if ((o.express && !autopilotExpress) || offerFits(ship, t, o) || !inArea(orders, o.to)) continue
+    if ((o.express && !autopilotExpress) || offerFits(ship, t, o) || !inArea(orders, o.to) || (to && o.to !== to)) continue
     if (fuelForVoyage(routeFor(o.from, o.to, t).nm, t, ship.condition, orders.pace, captainMods(ship)) > t.fuelCapacity) continue
     const e = voyageEstimate(s, ship.id, o.to, o, orders.pace)
     const profit = e.profit - Math.round(o.pay * BROKER_FEE)
@@ -70,7 +71,7 @@ export function brokerOffer(s: GameState, ship: OwnedShip, orders: ShipOrders): 
 /** Where to sail empty: the nearest area port, preferring big ones when the ship is already inside. */
 function repositionTarget(s: GameState, ship: OwnedShip, orders: ShipOrders): string | null {
   const from = ship.portId!
-  const t = getShipType(ship.typeId)
+  const t = typeOf(ship)
   const m = captainMods(ship)
   const inside = inArea(orders, from)
   const options = PORTS.filter(
@@ -103,6 +104,24 @@ function nextJob(s: GameState, ship: OwnedShip, orders: ShipOrders): GameState {
   const portId = ship.portId!
   if (orders.autoRepair && ship.condition < AUTO_REPAIR_BELOW && canRepairAt(portId) && repairQuote(ship, s.day).cost <= s.money) {
     return startRepair(s, ship.id)
+  }
+  const line = orders.lineId ? s.lines.find((l) => l.id === orders.lineId) : undefined
+  if (line) {
+    if (portId === line.from) {
+      const load = lineLoads(s, portId, typeOf(ship)).find((c) => c.lineId === line.id && !offerFits(ship, typeOf(ship), c))
+      // Everything is loaded for this period: wait for the next one.
+      return load ? depart(s, ship.id, load.to, load, orders.pace) : s
+    }
+    // On the way back, take a job if there is one to the loading port.
+    const back = brokerOffer(s, ship, { ...orders, regions: [] }, line.from)
+    return depart(s, ship.id, line.from, back?.contract ?? null, orders.pace)
+  }
+  if (orders.lineId) {
+    // The contract has ended: go on as an ordinary automated ship.
+    s = clone(s)
+    ship = getShip(s, ship.id)
+    delete ship.orders!.lineId
+    orders = ship.orders!
   }
   const job = brokerOffer(s, ship, orders)
   if (job) return depart(s, ship.id, job.contract.to, job.contract, orders.pace)

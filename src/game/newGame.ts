@@ -1,13 +1,16 @@
 import { getShipType } from '../data/shipTypes'
 import { START_DATE } from './calendar'
 import { difficultyRules } from './difficulty'
+import { initRivals } from './rivals'
+import { getScenario } from './scenarios'
 import type { Difficulty, GameState } from './types'
 import { snapshot } from './yearReview'
 
 export const STARTING_SHIP_TYPE = 'coaster'
 
-export function newGame(companyName: string, homePortId: string, shipName: string, difficulty: Difficulty = 'normal'): GameState {
+export function newGame(companyName: string, homePortId: string, shipName: string, difficulty: Difficulty = 'normal', scenarioId = 'free'): GameState {
   const type = getShipType(STARTING_SHIP_TYPE)
+  const seed = Math.floor(Math.random() * 2 ** 31)
   const s: GameState = {
     companyName: companyName.trim() || 'Nimetön Varustamo',
     homePortId,
@@ -29,9 +32,10 @@ export function newGame(companyName: string, homePortId: string, shipName: strin
       },
     ],
     nextId: 2,
-    seed: Math.floor(Math.random() * 2 ** 31),
+    seed,
     difficulty,
     pressure: {},
+    ...worldState(seed, 0, difficulty, scenarioId),
     takenOffers: [],
     log: [{ day: 0, kind: 'info', text: `${companyName.trim() || 'Nimetön Varustamo'} perustettiin. Etsi ensimmäinen rahti kotisatamasta!` }],
     ledger: { revenue: 0, fuel: 0, harbour: 0, canal: 0, running: 0, repairs: 0, interest: 0, incidents: 0, penalties: 0, awards: 0 },
@@ -45,12 +49,35 @@ export function newGame(companyName: string, homePortId: string, shipName: strin
     yearStart: null!,
     yearReports: [],
   }
+  getScenario(scenarioId).setup?.(s)
   s.yearStart = snapshot(s, 1990)
   return s
 }
 
+/** Customers, competitors and records: the parts added in v7 (also given to older saves). */
+export function worldState(
+  seed: number,
+  day: number,
+  difficulty: Difficulty,
+  scenarioId = 'free',
+): Pick<GameState, 'reputation' | 'lines' | 'takenLines' | 'renewals' | 'offices' | 'negotiated' | 'rivals' | 'auctions' | 'newbuilds' | 'routeStats' | 'scenario'> {
+  return {
+    reputation: {},
+    lines: [],
+    takenLines: [],
+    renewals: [],
+    offices: {},
+    negotiated: {},
+    rivals: initRivals(seed, day, difficulty),
+    auctions: [],
+    newbuilds: [],
+    routeStats: {},
+    scenario: { id: scenarioId },
+  }
+}
+
 export function newStats(portsVisited: string[]): GameState['stats'] {
-  return { deliveries: 0, onTime: 0, onTimeStreak: 0, expressOnTime: 0, tonnes: 0, portsVisited, canalsUsed: [], rescues: 0 }
+  return { deliveries: 0, onTime: 0, onTimeStreak: 0, expressOnTime: 0, tonnes: 0, portsVisited, canalsUsed: [], rescues: 0, linesDone: 0, auctionsWon: 0 }
 }
 
 /** Calendar date of the current game day. */

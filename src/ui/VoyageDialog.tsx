@@ -1,10 +1,12 @@
 import { getCanal } from '../data/canals'
 import { getPort } from '../data/ports'
 import { useState } from 'react'
-import { getShipType } from '../data/shipTypes'
 import { PACES, penaltyPerDay, voyageEstimate, type Pace } from '../game/economy'
 import { fmtCost, fmtDay, fmtMoney, fmtNum } from '../game/format'
 import { getCargo } from '../game/market'
+import { NEGOTIATED_DAYS, NEGOTIATED_PAY, negotiationOdds } from '../game/negotiation'
+import { LOADING_DAYS, tonnesOf, topUps } from '../game/topups'
+import { typeOf } from '../game/upgrades'
 import type { Contract, GameState } from '../game/types'
 
 interface Props {
@@ -12,14 +14,24 @@ interface Props {
   shipId: string
   to: string
   contract: Contract | null
-  onConfirm: (pace: Pace) => void
+  onConfirm: (pace: Pace, extras: Contract[]) => void
+  onNegotiate: (ask: 'pay' | 'time') => void
   onCancel: () => void
 }
 
-export function VoyageDialog({ state, shipId, to, contract, onConfirm, onCancel }: Props) {
+export function VoyageDialog({ state, shipId, to, contract, onConfirm, onNegotiate, onCancel }: Props) {
   const ship = state.ships.find((s) => s.id === shipId)!
-  const capacity = getShipType(ship.typeId).fuelCapacity
-  const options = PACES.map((p) => ({ pace: p, ...voyageEstimate(state, shipId, to, contract, p.id) }))
+  const t = typeOf(ship)
+  const capacity = t.fuelCapacity
+  const [picked, setPicked] = useState<string[]>([])
+  // Lots offered for the room that the main cargo leaves.
+  const free = t.capacity - (contract?.tonnes ?? 0)
+  const lots = contract && ship.portId ? topUps(state, ship.portId, to, t, free) : []
+  const extras = lots.filter((c) => picked.includes(c.id))
+  const room = free - tonnesOf(extras)
+  const canBargain = contract && !contract.lineId && !state.negotiated[contract.id]
+  const odds = ship.portId ? negotiationOdds(state, ship.portId) : null
+  const options = PACES.map((p) => ({ pace: p, ...voyageEstimate(state, shipId, to, contract, p.id, extras) }))
   const [pace, setPace] = useState<Pace>('normal')
   const { plan, burned, arrivalDay, late, revenue, payBonus, penalty, profit } = options.find((o) => o.pace.id === pace)!
   const dateOf = (day: number) => fmtDay(state, day)
@@ -49,7 +61,7 @@ export function VoyageDialog({ state, shipId, to, contract, onConfirm, onCancel 
                 onClick={() => setPace(o.pace.id)}
               >
                 <strong>{o.pace.label}</strong>
-                <span>{tooFar ? 'polttoaine ei riitä' : `${o.plan.arriveInDays} pv`}</span>
+                <span>{tooFar ? 'polttoaine ei riitä' : `${o.arrivalDay - state.day} pv`}</span>
                 {!tooFar && <span className={o.late > 0 ? 'neg' : o.profit < 0 ? 'neg' : 'pos'}>{fmtMoney(o.profit)}</span>}
               </button>
             )
@@ -61,7 +73,7 @@ export function VoyageDialog({ state, shipId, to, contract, onConfirm, onCancel 
           <dd>{fmtNum(plan.nm)} meripeninkulmaa</dd>
           <dt>Kesto</dt>
           <dd>
-            {plan.arriveInDays} päivää, perillä {dateOf(arrivalDay)}
+            {arrivalDay - state.day} päivää, perillä {dateOf(arrivalDay)}
           </dd>
           {plan.canals.length > 0 && (
             <>
@@ -81,6 +93,46 @@ export function VoyageDialog({ state, shipId, to, contract, onConfirm, onCancel 
             </>
           )}
         </dl>
+
+        {canBargain && odds && (
+          <>
+            <h3>Neuvottele</h3>
+            <div className="btn-row">
+              <button className="small" onClick={() => onNegotiate('pay')}>
+                Pyydä {Math.round((NEGOTIATED_PAY - 1) * 100)} % parempi hinta
+              </button>
+              <button className="small" onClick={() => onNegotiate('time')}>
+                Pyydä {NEGOTIATED_DAYS} päivää lisäaikaa
+              </button>
+            </div>
+            <p className="hint">
+              Voit pyytää yhden kerran. Asiakas suostuu {Math.round(odds.yes * 100)} % todennäköisyydellä ja vetäytyy {Math.round(odds.lost * 100)} % todennäköisyydellä.
+            </p>
+          </>
+        )}
+        {contract && state.negotiated[contract.id] && (
+          <p className="hint">{state.negotiated[contract.id] === 'no' ? 'Asiakas piti kiinni alkuperäisistä ehdoista.' : 'Neuvottelu onnistui, ja uudet ehdot ovat voimassa.'}</p>
+        )}
+
+        {lots.length > 0 && (
+          <>
+            <h3>Täydennyslastit</h3>
+            {lots.map((c) => {
+              const on = picked.includes(c.id)
+              return (
+                <label key={c.id} className="check">
+                  <input type="checkbox" checked={on} disabled={!on && c.tonnes > room} onChange={() => setPicked(on ? picked.filter((x) => x !== c.id) : [...picked, c.id])} />
+                  <span>
+                    {fmtNum(c.tonnes)} t {getCargo(c.cargoId).name.toLowerCase()}, {fmtMoney(c.pay)}, viimeistään {dateOf(c.deadlineDay)}
+                  </span>
+                </label>
+              )
+            })}
+            <p className="hint">
+              Jokainen erä vie {LOADING_DAYS} päivän lastausaikaa. Tilaa jäljellä {fmtNum(room)} t.
+            </p>
+          </>
+        )}
 
         <h3>Arvio</h3>
         <dl className="facts money">
@@ -108,9 +160,9 @@ export function VoyageDialog({ state, shipId, to, contract, onConfirm, onCancel 
               <dd>{fmtCost(plan.canalTolls)}</dd>
             </>
           )}
-          {contract && late > 0 && (
+          {penalty > 0 && (
             <>
-              <dt>Sopimussakko ({late} pv)</dt>
+              <dt>Sopimussakot</dt>
               <dd className="neg">{fmtCost(penalty)}</dd>
             </>
           )}
@@ -126,7 +178,7 @@ export function VoyageDialog({ state, shipId, to, contract, onConfirm, onCancel 
         {cashNeeded > state.money && <p className="error">Kassa ei riitä polttoaineeseen ja kanavamaksuihin, mutta voit silti lähteä velaksi.</p>}
         <div className="row end">
           <button onClick={onCancel}>Peruuta</button>
-          <button className="primary" onClick={() => onConfirm(pace)} autoFocus>
+          <button className="primary" onClick={() => onConfirm(pace, extras)} autoFocus>
             Lähde matkaan
           </button>
         </div>

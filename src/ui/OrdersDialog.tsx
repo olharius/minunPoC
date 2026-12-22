@@ -1,23 +1,29 @@
 import { useState } from 'react'
-import { PORTS } from '../data/ports'
+import { getPort, PORTS } from '../data/ports'
 import { rules } from '../game/difficulty'
 import { PACES, type Pace } from '../game/economy'
 import { AUTO_REPAIR_BELOW, BROKER_FEE } from '../game/orders'
+import { canLoad, getCargo } from '../game/market'
+import { typeOf } from '../game/upgrades'
 import type { GameState, ShipOrders } from '../game/types'
 
 const REGIONS = [...new Set(PORTS.map((p) => p.region))]
 
 interface Props {
   state: GameState
-  shipId: string
+  /** One ship, or several to get the same orders. */
+  shipIds: string[]
   onSave: (orders: ShipOrders | null) => void
   onCancel: () => void
 }
 
 /** Standing orders for one ship: area, pace and auto-repair. */
-export function OrdersDialog({ state, shipId, onSave, onCancel }: Props) {
-  const ship = state.ships.find((s) => s.id === shipId)!
-  const current = ship.orders
+export function OrdersDialog({ state, shipIds, onSave, onCancel }: Props) {
+  const ships = state.ships.filter((s) => shipIds.includes(s.id))
+  const current = ships[0].orders
+  // A line needs a ship that can carry its cargo.
+  const lines = state.lines.filter((l) => ships.every((s) => canLoad(typeOf(s), getCargo(l.cargoId))))
+  const [lineId, setLineId] = useState(current?.lineId && lines.some((l) => l.id === current.lineId) ? current.lineId : '')
   const [regions, setRegions] = useState<string[]>(current?.regions ?? [])
   const [pace, setPace] = useState<Pace>(current?.pace ?? 'normal')
   const [autoRepair, setAutoRepair] = useState(current?.autoRepair ?? true)
@@ -26,7 +32,7 @@ export function OrdersDialog({ state, shipId, onSave, onCancel }: Props) {
   return (
     <div className="modal-back" onClick={onCancel}>
       <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-        <h2>Automaattiohjaus: {ship.name}</h2>
+        <h2>Automaattiohjaus: {ships.length === 1 ? ships[0].name : `${ships.length} laivaa`}</h2>
         <p className="hint">
           {rules(state).autopilotRank === 0
             ? 'Laiva valitsee itse rahdin, joka tuottaa eniten päivää kohden ja ehtii perille ajoissa.'
@@ -36,6 +42,23 @@ export function OrdersDialog({ state, shipId, onSave, onCancel }: Props) {
           takaisin milloin tahansa.
         </p>
 
+        {lines.length > 0 && (
+          <label style={{ marginTop: 10 }}>
+            Tehtävä
+            <select value={lineId} onChange={(e) => setLineId(e.target.value)}>
+              <option value="">Vapaat rahdit</option>
+              {lines.map((l) => (
+                <option key={l.id} value={l.id}>
+                  Linja: {l.customer}, {getPort(l.from).name} → {getPort(l.to).name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {lineId ? (
+          <p className="hint">Laiva hakee linjan lastia, kunnes kuukauden määrä on täynnä, ja odottaa sitten seuraavaa jaksoa. Sopimuksen lastista ei mene meklarin palkkiota.</p>
+        ) : (
+          <>
         <h3>Toiminta-alue</h3>
         <div className="region-grid">
           <label className="check">
@@ -47,6 +70,8 @@ export function OrdersDialog({ state, shipId, onSave, onCancel }: Props) {
             </label>
           ))}
         </div>
+          </>
+        )}
 
         <h3>Nopeus</h3>
         <div className="pace-picker" role="radiogroup" aria-label="Nopeus">
@@ -62,9 +87,9 @@ export function OrdersDialog({ state, shipId, onSave, onCancel }: Props) {
         </label>
 
         <div className="row end">
-          {current && <button onClick={() => onSave(null)}>Lopeta automaatti</button>}
+          {ships.some((s) => s.orders) && <button onClick={() => onSave(null)}>Lopeta automaatti</button>}
           <button onClick={onCancel}>Peruuta</button>
-          <button className="primary" onClick={() => onSave({ regions, pace, autoRepair })} autoFocus>
+          <button className="primary" onClick={() => onSave({ regions, pace, autoRepair, ...(lineId && { lineId }) })} autoFocus>
             {current ? 'Tallenna' : 'Käynnistä'}
           </button>
         </div>

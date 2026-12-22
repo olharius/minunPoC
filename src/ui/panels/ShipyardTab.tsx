@@ -2,7 +2,7 @@ import { getShipType, type ShipType } from '../../data/shipTypes'
 import { availableShipTypes, openPorts } from '../../game/timeline'
 import { ageCostFactor, builtYear, shipAge } from '../../game/aging'
 import { creditAvailable } from '../../game/bank'
-import { sellsNewShips, usedListings } from '../../game/fleet'
+import { buildDays, sellsNewShips, usedListings } from '../../game/fleet'
 import { fmtMoney, fmtNum } from '../../game/format'
 import type { GameState } from '../../game/types'
 import { CLASS_LABEL } from '../labels'
@@ -69,6 +69,7 @@ export function ShipyardTab({ state, portId, onBuyNew, onBuyUsed }: Props) {
               </div>
               <ShipSpecs t={t} />
               <div className="offer-mid">{t.description}</div>
+              <div className="offer-mid">Rakennusaika {buildDays(t)} päivää</div>
               <div className="offer-actions">
                 <button className="primary small" disabled={t.price > buyingPower} onClick={() => onBuyNew(portId, t.id)}>
                   Tilaa…
@@ -78,7 +79,7 @@ export function ShipyardTab({ state, portId, onBuyNew, onBuyUsed }: Props) {
           ))}
         </ul>
       )}
-      <p className="hint">Ostettu laiva luovutetaan tähän satamaan, ja sen tankki on kolmanneksen täynnä.</p>
+      <p className="hint">Käytetyn laivan saat heti, ja uusi laiva valmistuu tähän satamaan rakennusajan kuluttua. Uusi laiva maksetaan tilattaessa. Laivat luovutetaan täällä, ja tankki on kolmanneksen täynnä.</p>
     </div>
   )
 }
