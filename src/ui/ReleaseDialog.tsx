@@ -19,7 +19,7 @@ export function ReleaseDialog({ releases, onClose }: { releases: Release[]; onCl
           </section>
         ))}
         <div className="row end">
-          <button className="primary" onClick={onClose} autoFocus>
+          <button className="primary" onClick={onClose}>
             Selvä
           </button>
         </div>

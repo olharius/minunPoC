@@ -178,7 +178,7 @@ export function VoyageDialog({ state, shipId, to, contract, onConfirm, onNegotia
         {cashNeeded > state.money && <p className="error">Kassa ei riitä polttoaineeseen ja kanavamaksuihin, mutta voit silti lähteä velaksi.</p>}
         <div className="row end">
           <button onClick={onCancel}>Peruuta</button>
-          <button className="primary" onClick={() => onConfirm(pace, extras)} autoFocus>
+          <button className="primary" onClick={() => onConfirm(pace, extras)}>
             Lähde matkaan
           </button>
         </div>

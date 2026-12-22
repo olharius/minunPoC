@@ -35,6 +35,7 @@ export interface PortActions {
   onOrders: (shipId: string) => void
   onUpgrade: (shipId: string, id: UpgradeId) => void
   onOffice: (portId: string, open: boolean) => void
+  onRename: (shipId: string) => void
 }
 
 interface Props extends PortActions {
@@ -127,12 +128,13 @@ export function PortPanel(props: Props) {
             </span>
             <span className={ship.condition < 50 ? 'neg' : ''}>Kunto {Math.round(ship.condition)} %</span>
             <span>Arvo {fmtMoney(shipValue(ship, state.day))}</span>
+            <span>Tulos {fmtMoney(Math.round(ship.profit ?? 0))}</span>
           </div>
           <CaptainInfo ship={ship} />
           {ship.orders && (
             <div className="status">
               <span className="badge auto">Automaatti</span>
-              {ship.dockUntil === null ? 'Etsii sopivaa rahtia. Laiva lähtee itse, kun kannattava rahti löytyy.' : 'Telakoitu automaattisesti.'}
+              {ship.dockUntil === null ? (ship.orders.lineId ? 'Hoitaa linjasopimusta. Laiva lähtee itse, kun seuraava jakso alkaa.' : 'Etsii sopivaa rahtia. Laiva lähtee itse, kun kannattava rahti löytyy.') : 'Telakoitu automaattisesti.'}
             </div>
           )}
           {ship.dockUntil !== null ? (
@@ -152,6 +154,9 @@ export function PortPanel(props: Props) {
               </button>
               <button className="small" onClick={() => props.onOrders(ship.id)}>
                 🤖 Automaattiohjaus…
+              </button>
+              <button className="small" onClick={() => props.onRename(ship.id)}>
+                Nimeä uudelleen
               </button>
             </div>
           )}

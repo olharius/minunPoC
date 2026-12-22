@@ -138,6 +138,11 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
     }
   }
 
+  const rename = (id: string) => {
+    const name = window.prompt('Laivan uusi nimi', state.ships.find((x) => x.id === id)?.name)
+    if (name !== null) act(() => renameShip(state, id, name))
+  }
+
   const changeSound = (next: typeof sound) => {
     setSoundState(next)
     setSound(next)
@@ -275,6 +280,7 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
               onPreview={(to, shipId) => setPreviewTo(to ? { to, shipId } : null)}
               onHire={(shipId, captainId) => act(() => hireCaptain(state, shipId, captainId))}
               onOrders={(id) => setOrdersFor([id])}
+              onRename={rename}
               onUpgrade={(shipId, id) => act(() => installUpgrade(state, shipId, id))}
               onOffice={(portId, open) => act(() => (open ? openOffice(state, portId) : closeOffice(state, portId)))}
             />
@@ -286,10 +292,7 @@ export function GameScreen({ state, saveFailed, onChange, onQuit }: Props) {
               onClose={() => setSelection(null)}
               onSelectPort={(id) => setSelection({ kind: 'port', id })}
               onOrders={(id) => setOrdersFor([id])}
-              onRename={(id) => {
-                const name = window.prompt('Laivan uusi nimi', state.ships.find((x) => x.id === id)?.name)
-                if (name !== null) act(() => renameShip(state, id, name))
-              }}
+              onRename={rename}
               onDismissCaptain={(shipId) => {
                 const c = state.ships.find((x) => x.id === shipId)?.captain
                 if (c && window.confirm(`Erotetaanko kapteeni ${c.name}? Kokemus menetetään.`)) act(() => dismissCaptain(state, shipId))
